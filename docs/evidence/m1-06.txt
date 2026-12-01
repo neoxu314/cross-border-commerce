@@ -1,0 +1,48 @@
+M1-06 本地验收 · 2026-12-01 17:18 CST
+范围为 T-23 / R-04、R-05 / AT-29 的本地库存部分。
+
+[环境与构建]
+Vendure 3.8.2 · Next.js 16.4.6 · PostgreSQL 18.7 · Docker Compose 5.7.0 · Chrome 157.0.8103.79
+package-lock.json SHA-256 fe6da45e80f9188d71700e09a7694075ee5b714e39f26d3ee30fd9115d7ba5b3
+apps/storefront/package-lock.json SHA-256 7fd88b967411816856d3ace5117aaa6d667a03ea48091e814237efabdb3b2f15
+commerce-p1-core:local sha256:189c695e057b513df57031d39c242da991f45c7ec8882c981f4c6d67a5898fad
+commerce-p1-storefront:local sha256:ac548cd4fbd908ee7620b59c335959f31082e3bb3803fce9a97682dc64a0dc92
+PASS npm run lint, npm run typecheck, npm run build, npm test (17/17), npm run codegen:check
+PASS 本机迁移一条，应用和 Worker 健康，A 店购物车 HTTP 200
+
+[隔离的 PostgreSQL、原生 Shop/API 和真实 Worker]
+复跑命令 python3 -u tests/m1-06-inventory.py
+PASS substituted session/channel and stale quote rejected; repricing during native transition rolls back state and allocation
+PASS both sessions wait on the same real stock lock; one native allocation, same expiry on retry, on-hand 1 and available 0
+PASS frozen cart and direct native transition guards; mocked native payment presence retains the hold
+PASS three concurrent cancellations create one release, restore availability and allow a fresh quote on the same order
+PASS expired hold is durable while the Worker is stopped; old quote cannot extend it
+PASS deployed Worker restart releases overdue hold once; repeated sweeps do nothing and a new buyer can hold the same unit
+到期用例使用合成的短报价有效期，随后由实际 Worker 按正常任务配置释放。最终在库 1、占用 0、已记录分配 3、释放 3、支付 0。
+
+[迁移和前卡回归]
+PASS npm run test:foundation 空库及从 M1-05 升级，保留既有订单和报价，坏迁移阻断 API/Worker，并发迁移锁及搜索队列恢复
+PASS python3 -u tests/m1-03-backend.py tests/m1-05-backend.cjs
+PASS Chrome M1-05 报价确认、过期和改地址流程，金额 USD 40.56 和 75.12
+PASS npm run test:access 原生渠道、搜索、游客、后台和支付边界
+PASS npm run scan 构建产物、运行日志、测试与证据中未发现已配置秘密值
+
+[原始附加回归问题 · 已修复]
+曾占用且已释放的商品行，直接使用 Vendure 3.8.2 原生移除返回错误。隔离库确认操作前后在库 1、占用 0。原生 stock_movement.orderLineId 仍引用该订单行。
+
+[负责人复跑与测试收尾修复 · 2026-12-01]
+负责人首次复跑的库存断言均通过，随后临时测试进程关闭连接时，异步搜索索引仍在向数据库写队列，脚本退出码为 1。原始故障日志含本地渠道令牌，未录入证据。
+临时测试进程取消搜索索引订阅，实际 API 与 Worker 保留搜索和到期任务。Commerce 关闭会打印 SQL 参数的默认查询错误日志。
+PASS 修复后两次库存验证均完成隔离环境清理并以退出码 0 结束。输出无连接异常、Traceback 或已配置凭据。
+PASS 新版 Commerce 镜像 sha256:0fa3654f68641a8fe001a6aa0b02c213309c3f2a4de6d11709a99524d9e7dda5，AT-12、访问检查、生成契约检查及秘密扫描复跑通过，A 店购物车 HTTP 200。
+
+[释放后商品移除修复 · 2026-12-01 17:40 CST]
+Commerce sha256:03e0350521e314c46c29f4c8d7bfebf5a1ed26c39417b842ad9ca1b1485465b5
+Storefront sha256:1574d25f1288724be26cf2a90e5c16175fb9a78034bb92101590440ea9b41f79
+PASS python3 -u tests/m1-06-inventory.py。手动撤销及自动到期后移除通过。移除保留原报价、分配和释放记录，在库 1、占用 0。各次重试和并发仅归档一次。
+PASS 原生删除、数量改为 0 和缺货导致数量归零的路径均返回受控提示。其他会话以及占用期间的移除被拒绝。剩余商品无法恢复时，旧购物车和会话保持可用。普通商品移除保留原购物车。
+PASS 新购物车保留剩余数量、地址、配送及重新加密的联系信息。旧请求读取无法解除新购物车的会话绑定。
+PASS python3 -u tests/m1-03-browser.py tests/m1-06-remove-browser.mjs。Chrome 点击 Remove 后刷新仍为空，重新加购保留地址与联系状态，选配送后展示待确认 USD 40.56。
+PASS 17 项单元测试、lint、类型检查、构建、合约校验、AT-12、原生游客会话回归、访问检查及秘密扫描。本机 A 店购物车 HTTP 200。
+
+本卡仅验证本地库存。现有依赖审计遗留继续跟踪。

@@ -1,0 +1,29 @@
+M1-10 本地验收 · 2026-12-01
+T-23 本地付款授权、扣款和状态恢复，涉及 AT-05、AT-29 的本地模拟部分。
+
+[环境]
+Vendure 3.8.2 · PostgreSQL 18.7 · Docker Compose 5.7.0
+Commerce sha256:2925fcff409d75c050ddd18147a022abece95d06401755749bd4418f43fabcf6
+Storefront sha256:6ae38e58a732b00b8b20cb3cc665c3255cdc31b8e2eba9b6000853c445811eae
+在独立 Compose 数据库启用本地 Worker 与临时 Webhook 验签。用于接收、扣款和撤销的付款数据均为合成夹具。
+
+[真实 PostgreSQL 与独立 Vendure Worker 进程]
+复跑 python3 -u tests/m1-10-worker.py
+PASS 重复或乱序的已签名通知只进收件箱。未经授权的尝试收到签名成功通知，仍为待确认且无任何付款或扣款。
+PASS 已授权的订单遇到重复、迟到或缺失通知时收敛为一次 USD 40.56 模拟扣款、一条原生 Payment 和一次 PaymentSettled 转换。
+PASS 模拟扣款协议检查到同单的 Authorized Payment 和唯一 CAPTURE 操作已提交后才接受扣款。
+PASS 延迟 PostgreSQL 约束在本地结算提交时注入失败。模拟提供方已扣 USD 40.56，订单仍为 PaymentAuthorized，尝试保持 PROCESSING。重启 Worker 后补记同一笔 Settled，扣款和结算次数均为 1。
+PASS 金额错误或库存占用引用错配的尝试没有扣款。到期且未扣款时完成模拟撤销，库存仅释放一次。
+PASS 模拟扣款未写入提供方时，已原生授权的订单到期后，Payment 和 Order 都为 Cancelled。只产生一条可回查的释放记录，重启后仍保持一次。
+PASS 原生 Shop 付款和隔离模拟模式的 Admin 取消及履约入口无法绕过 Worker。临时签名密钥未出现在运行日志。
+PASS M1-10 Worker verification completed and temporary services were cleaned up
+
+[回归]
+PASS lint、类型检查、Commerce/Storefront 构建、19 项 Node 测试，Shop/Admin 合约生成校验。
+PASS M1-07 支付合约、M1-08 Chrome 结账与额外验证、M1-09 Webhook 再投与重启回归。
+PASS npm run test:foundation，空库启动、旧库回归、失败迁移、互斥和 Worker 恢复，AT-12 complete。
+PASS 日常数据库迁移由 8 条增加到 9 条，保留原有 2 笔订单及 4 条报价快照，原生付款与受控模拟付款方式仍为 0。
+PASS 日常店面及 Dashboard 可访问，付款仍为 DISABLED，内部 Webhook 返回 404。
+PASS npm run scan，构建、测试、证据及运行日志未发现配置私密值。
+
+卡内本地验收项均通过。实际 Stripe Sandbox 资金对象、扣款和到账留待专项验收，订单回看和确认页留待对应子卡。

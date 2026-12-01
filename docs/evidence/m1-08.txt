@@ -1,0 +1,30 @@
+M1-08 本地验收 · 2026-12-01 22:00 CST
+T-23 店面结账、金额与责任确认、模拟付款及页面恢复。
+
+[环境和入口]
+Vendure 3.8.2 · Next.js 16.4.6 · PostgreSQL 18.7 · Compose 5.7.0
+Commerce sha256:5df0ccf1b4d9e1230083f4ac0eac815a313b464940a208a22c878807884e2fc6
+Storefront sha256:15b1ad6ebc4d61014db1635f9f3cc81813f45592770e309305ad9efb76c87aec
+主结账页 http://atelier.localhost:4310/checkout 返回 HTTP 200，主站受控付款关闭。
+模拟入口 http://atelier.localhost:4312/products/field-tee 返回 HTTP 200，服务健康，模拟数据库隔离。
+
+[Chrome / Playwright]
+复跑 python3 -u tests/m1-08-browser.py
+PASS 买家确认总价和责任后才可进入付款，报价快照显示 USD 40.56。
+PASS 多标签页改变购物车后旧 USD 40.56 报价被拒，页面显示新报价 USD 75.12。过期凭据无法确认。
+PASS 店面拒绝从前端指定金额及错误来源请求，其他渠道结账入口返回 404。
+PASS 拒付后重新加载仅查询状态，保持拒付提示。
+PASS 额外认证提示刷新后可继续，第二次确认仅在买家点击完成模拟认证后发出。
+PASS 服务器已处理且响应丢失时显示可恢复提示，状态查询和刷新不发送新的确认。375px 宽度无横向溢出。
+PASS PostgreSQL 实测 3 次创建、4 次确认、3 个模拟 Intent、0 条 Vendure 原生付款记录。浏览器发出 0 个外部请求。
+PASS M1-08 browser verification completed and temporary services were cleaned up
+截图 m1-08-checkout.png，对应额外认证提示。
+
+[回归]
+PASS lint、类型检查、构建、19 项 Node 测试、Shop/Admin 合约生成校验、主站访问权限和付款关闭检查。
+PASS Stripe.js 10.4.0 的两个适配测试验证 Payment Element 的金额、币种和手动扣款配置，提交 ConfirmationToken 的顺序，以及额外认证后仅在要求再次确认时返回服务端。
+PASS M1-07 独立付款合约回归，包含 Commerce 重启恢复和原生付款替代入口拒绝。
+PASS npm run test:foundation，空库及升级、迁移中断、队列与搜索恢复，AT-12 complete。
+PASS npm run scan 及模拟日志的本地凭据扫描。
+
+卡内本地验收项均通过。实际 Stripe Sandbox 挂载、认证与资金结果留待对应专项验收。既有依赖审计项继续跟踪。

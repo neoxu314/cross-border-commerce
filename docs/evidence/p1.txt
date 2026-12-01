@@ -1,0 +1,183 @@
+本地 P1 验收实录 · 2026-12-01 14:13 CST
+环境：macOS arm64，独立 commerce-p1 Compose 项目，合成数据，无外部供应商账号。
+Docker Compose version 5.7.0
+Docker client 29.9.3 / engine 29.5.2
+v24.22.3
+postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+Google Chrome 157.0.8103.79
+
+[锁文件 SHA-256]
+ebfc8a1152026906725688a47a8d87a3c99814c4a1dd05a3ccf9180e7ee9d009  package-lock.json
+7fd88b967411816856d3ace5117aaa6d667a03ea48091e814237efabdb3b2f15  apps/storefront/package-lock.json
+1d95d2e28b56be871dcfdf60a4fb796e5b98ba0c0db99293502ac4d13602a622  packages/contracts/package-lock.json
+
+[实际容器镜像]
+/commerce-p1-db-1 sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+/commerce-p1-commerce-1 sha256:8cfb81962354acdacd3beebc68e682302729c5a1d0bd0fe45dc00aafe43a5ab3
+/commerce-p1-worker-1 sha256:8cfb81962354acdacd3beebc68e682302729c5a1d0bd0fe45dc00aafe43a5ab3
+/commerce-p1-storefront-1 sha256:b7db6e82378af52ee15eb38173ccc920c6666a2789408f4224b892efed93cc22
+
+[启动] ./scripts/start  → exit 0
+commerce Up 5 minutes (healthy) 
+db Up 23 minutes (healthy) 5432/tcp
+migrate Exited (0) 5 minutes ago 
+storefront Up 4 minutes (healthy) 127.0.0.1:4310->4310/tcp
+worker Up 5 minutes (healthy)
+
+[迁移启动日志，仅保留结果行]
+Migration lock acquired
+Applied migrations: 0
+Fixture channels and SKUs verified
+
+[队列与种子（只读 SQL）]
+VendureBaseline1796104266008
+OrderPlacedIndex1796104266009
+FIX-DESK
+FIX-TEE
+Draft|1800
+payments=0
+refunds=0
+apply-collection-filters|COMPLETED|5
+update-search-index|COMPLETED|9
+
+[npm run build · exit 0]
+> commerce-storefront-p1@0.1.0 build
+> npm run build:commerce && npm --prefix apps/storefront run build
+
+
+> commerce-storefront-p1@0.1.0 build:commerce
+> tsc -p apps/commerce
+
+
+> p1-storefront@0.1.0 build
+> node check-boundary.mjs && next build --webpack
+
+Storefront import boundary verified
+▲ Next.js 16.4.6 (webpack)
+✓ Running next.config.mjs took 15ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 620ms
+  Running TypeScript ...
+  Finished TypeScript in 638ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/2) ...
+✓ Generating static pages using 2 workers (2/2) in 62ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+└ ƒ /market
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+[npm run lint · exit 0]
+> commerce-storefront-p1@0.1.0 lint
+> eslint apps/commerce/src apps/storefront/app apps/storefront/*.mjs && node apps/storefront/check-boundary.mjs
+
+Storefront import boundary verified
+
+[npm run typecheck · exit 0]
+> commerce-storefront-p1@0.1.0 typecheck
+> tsc --noEmit -p apps/commerce && npm --prefix apps/storefront run typecheck
+
+
+> p1-storefront@0.1.0 typecheck
+> tsc --noEmit
+
+[npm test · exit 0]
+> commerce-storefront-p1@0.1.0 test
+> node --test tests/*.test.cjs
+
+✔ API and worker configuration rejects live modes and provider credentials (1460.374167ms)
+✔ USD sandbox eligibility is a local fixture with checkout closed (0.954333ms)
+✔ unapproved channel denied (0.106625ms)
+✔ unapproved market denied (0.045541ms)
+✔ unapproved currency denied (0.406ms)
+✔ unapproved environment denied (0.045333ms)
+✔ unapproved account denied (0.036542ms)
+✔ unapproved method denied (0.034959ms)
+✔ unapproved version denied (0.0335ms)
+✔ unapproved sku denied (0.069625ms)
+✔ unapproved route denied (0.080917ms)
+✔ browse-only, unsupported currency, not-yet-effective and expired fail closed (0.080666ms)
+✔ storefront rejects admin imports, including erased type-only imports and secrets (110.001791ms)
+✔ site registration and host-bound guest cookies fail closed (1.318625ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1496.397667
+
+[npm run codegen:check · exit 0]
+> commerce-storefront-p1@0.1.0 codegen:check
+> node packages/contracts/generate.mjs --check
+
+shop schema and operations verified
+admin schema and operations verified
+
+[npm run test:foundation · exit 0]
+PASS entire stack starts on a fresh volume and A renders USD 32.00
+PASS cold volume is empty
+PASS previous structure contains a real Vendure draft worth USD 18.00
+PASS failing SQL migration blocks both API and worker
+PASS actual database exception recorded
+PASS PostgreSQL observed exactly one lock holder and one waiting migrator
+PASS upgrade and repeated seeds preserve SKU, stock, price count, order ID and amount
+PASS search reindex remains queued with worker stopped
+PASS same search job completes after worker restarts and produces index rows
+PASS full Compose stop/start preserves data and services recover
+AT-12 complete
+
+[npm run test:access · exit 0]
+> commerce-storefront-p1@0.1.0 test:access
+> scripts/docker compose exec -T commerce node < tests/access.cjs
+
+PASS channel catalogue, shared SKU 3200/4100, B-only SKU 1800, stock, zone, language and currency defaults
+PASS indexed search returns only the active channel price for the shared SKU
+PASS native anonymous guest created with no order, Admin denied, Shop mutations blocked
+PASS scoped readers see only own orders, default and opposite channels denied, order code alone denied
+PASS market/currency matrix and native payment rejection on the running API
+PASS external shopper and internal operator without grants cannot use Admin; registered login closed
+
+[node tests/bootstrap.mjs · exit 0]
+PASS API, worker and storefront reject live mode; swapped backend channel blocks storefront startup
+
+[npm run test:browser · exit 0]
+PASS browser Alder Studio $32.00 private response
+PASS browser Form Desk $41.00 private response
+PASS market preview: USD fixture eligible, EUR quote-only, East browse-only, checkout closed
+PASS host-only sessions persist, replay on another host replaced, unknown host 421, supplied channel ignored
+
+[构件及运行日志扫描]
+PASS browser builds, runtime logs, tests and evidence contain no configured secret values
+
+[HTTP 入口、缓存与禁索引，省略 Cookie]
+http://atelier.localhost:4310/  HTTP/1.1 200 OK | x-robots-tag: noindex, nofollow | cache-control: private, no-store
+http://desk.localhost:4310/  HTTP/1.1 200 OK | x-robots-tag: noindex, nofollow | cache-control: private, no-store
+http://atelier.localhost:4310/market  HTTP/1.1 200 OK | x-robots-tag: noindex, nofollow | cache-control: private, no-store
+http://unknown.localhost:4310/  HTTP/1.1 421 Misdirected Request | x-robots-tag: noindex, nofollow | cache-control: private, no-store
+
+[npm audit --omit=dev --registry=https://registry.npmjs.org]
+commerce {"info": 0, "low": 0, "moderate": 5, "high": 4, "critical": 0, "total": 9}
+  @graphql-tools/utils  high  <=12.0.1
+  @nestjs/graphql  high  13.2.3 - 14.0.3
+  @vendure/core  high  *
+  csv-parse  moderate  <7.0.2
+  glob  moderate  9.0.0 - 13.0.7
+  graphql-scalars  high  1.24.1 - 2.0.0
+  minimatch  moderate  7.0.0 - 11.0.0
+  re2  moderate  <=1.26.0
+  typeorm  moderate  0.3.18-dev.022d2b5 - 0.3.31
+storefront {"info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, "total": 0}
+
+[签收范围] P1 功能用例通过，后端依赖审计未清零。Stripe 实收实退及 P2 业务未执行。

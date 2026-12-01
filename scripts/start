@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+node scripts/init-env.mjs
+if ! scripts/docker info >/dev/null 2>&1 && command -v colima >/dev/null; then
+  mkdir -p .local/docker/cli-plugins
+  if command -v docker-compose >/dev/null; then ln -sf "$(command -v docker-compose)" .local/docker/cli-plugins/docker-compose; fi
+  DOCKER_CONFIG="$PWD/.local/docker" colima start --profile commerce-p1 --cpu 4 --memory 5 --disk 35 --activate=false
+fi
+if ! scripts/docker buildx version >/dev/null 2>&1; then export DOCKER_BUILDKIT=0; fi
+scripts/docker build --target commerce -t commerce-p1-core:local .
+scripts/docker build --target storefront -t commerce-p1-storefront:local .
+scripts/docker compose up -d --wait
+

@@ -1,0 +1,13 @@
+query ReaderOrders { orders(options: {take: 5}) { totalItems items { id state totalWithTax currencyCode } } }
+
+
+query M1Catalogue($sku: String!) {
+  productVariants(options: {filter: {sku: {eq: $sku}}, take: 2}) {
+    totalItems
+    items {
+      id sku name price currencyCode trackInventory
+      product { id slug }
+      stockLevels { id stockLocation {id name} stockOnHand stockAllocated }
+    }
+  }
+}

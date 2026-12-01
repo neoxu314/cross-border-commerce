@@ -1,0 +1,28 @@
+M1-09 本地验收 · 2026-12-01 22:12 CST
+T-23 Stripe Webhook 原始请求体、签名验证和持久收件箱，涉及 AT-05 的本地通知部分。
+
+[环境]
+Vendure 3.8.2 · stripe-node 23.2.0 · 快照 API 2026-11-18.endive
+PostgreSQL 18.7 · Docker Compose 5.7.0
+Commerce sha256:7fdde9798af34b8dd22478f479945550ee0feec5f4973fc97e469e6ebf81c9a9
+正式验收前保持日常本地 PAYMENT_MODE=off。测试以独立 Compose 数据库和临时合成签名验证。
+
+[Commerce HTTP 与 PostgreSQL]
+复跑 python3 -u tests/m1-09-webhook.py
+PASS 原始 UTF-8 正确签名回 200。内容相同但改动空格、添加 BOM、无效 UTF-8、签名缺失、错误或过期及非法 JSON 回 400，数据库零记录。
+PASS 压缩和超限请求分别回 415、413，不入库。
+PASS 同一事件 12 次并发投递均回 200，只有一条记录，重复时原记录保持不变。
+PASS 模式、账户、API 版本和对象不匹配被隔离，无关通知记录为忽略，付款与退款只保留关联 ID。
+PASS PostgreSQL 用延迟触发器在事务提交时拒绝写入，Commerce 回 503，事件未落库。撤掉故障后重投回 200，仅存一条，原生订单、库存、付款和退款无变化。
+PASS 实际重启 Commerce 后保留 11 条通知，重投仍为 11 条，数据库和运行日志中不含合成私密字段或临时签名密钥。
+PASS M1-09 webhook verification completed and temporary services were cleaned up
+
+[回归与升级]
+PASS lint、类型检查、Commerce/Storefront 构建、19 项 Node 测试和 Shop/Admin 合约生成校验。
+PASS M1-07 付款契约重跑，覆盖并发创建、重确认、Commerce 重启恢复及原生替代入口拒绝。
+PASS npm run test:foundation，空库启动、历史升级、迁移失败阻断、迁移锁和 Worker 恢复，AT-12 complete。
+PASS 日常数据库迁移由 7 条增加到 8 条，保留原 2 笔订单和 4 条报价快照，新增收件箱为空。
+PASS 日常店面与 Dashboard 均回 200，普通环境付款仍为 DISABLED，内部 Webhook 回 404，店面和 Dashboard 不转发该通知路径。
+PASS npm run scan，配置私密值未出现在构建产物、日志、测试或证据中。
+
+本卡本地验收项均通过。实际 Stripe Sandbox 投递、Worker 消费及后续扣款留待对应卡验收。

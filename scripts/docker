@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ -S "$HOME/.colima/commerce-p1/docker.sock" ]; then
+  export DOCKER_HOST="unix://$HOME/.colima/commerce-p1/docker.sock"
+  export DOCKER_CONFIG="$PWD/.local/docker"
+  if [ ! -x "$DOCKER_CONFIG/cli-plugins/docker-compose" ] && command -v docker-compose >/dev/null; then
+    mkdir -p "$DOCKER_CONFIG/cli-plugins"
+    ln -sf "$(command -v docker-compose)" "$DOCKER_CONFIG/cli-plugins/docker-compose"
+  fi
+fi
+exec docker "$@"

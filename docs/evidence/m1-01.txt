@@ -1,0 +1,62 @@
+M1-01 本地验收 · 2026-12-01 15:15 CST
+范围：T-21 / R-03 / AT-03 的合成种子及 Dashboard 读取部分。数据库为 PostgreSQL 18.7。
+运行时：Node 24.22.3、npm 11.19.1、Vendure Core / Dashboard 3.8.2、Vite 7.3.8。
+package-lock.json SHA-256 fe6da45e80f9188d71700e09a7694075ee5b714e39f26d3ee30fd9115d7ba5b3
+
+[容器构建及启动]
+Docker commerce 镜像：sha256:75caca3e640827fe6ef33a4ded0a998e7dc891d1296cc039cea6ee544f1571bc
+Linux arm64 镜像 npm ci、TypeScript 编译、Dashboard Vite 构建 exit 0。
+macOS arm64 使用 npm 11.19.1 对相同锁文件执行 npm ci --dry-run exit 0。
+commerce Up 59 seconds (healthy) 
+dashboard Up 53 seconds (healthy) 127.0.0.1:4311->4311/tcp
+db Up About an hour (healthy) 5432/tcp
+migrate Exited (0) 59 seconds ago 
+storefront Up About an hour (healthy) 127.0.0.1:4310->4310/tcp
+worker Up 59 seconds (healthy)
+
+[用例]
+Chrome 原生 Dashboard
+PASS Dashboard gateway blocks Shop access, a foreign Origin, and unauthenticated catalogue queries
+PASS native Dashboard with channel A reader: FIX-TEE, USD 32.00, 12 on hand / 0 allocated; B fixture hidden
+PostgreSQL 种子重试
+PASS seed rerun 1 preserved native item, price and stock row IDs and amounts
+PASS seed rerun 2 preserved native item, price and stock row IDs and amounts
+PASS FIX-TEE: USD 32.00, opening inventory 12, one positive stock location, zero allocated.
+PASS USD 11.00 versioned unit procurement cost confirmed in backend fixture; Shop schema exposes no cost field.
+Admin/Shop codegen 无漂移
+shop schema and operations verified
+admin schema and operations verified
+原生 Admin/Shop 边界及原启动拒绝
+PASS channel catalogue, shared SKU 3200/4100, B-only SKU 1800, stock, zone, language and currency defaults
+PASS indexed search returns only the active channel price for the shared SKU
+PASS native anonymous guest created with no order, Admin denied, Shop mutations blocked
+PASS scoped readers see only own orders, default and opposite channels denied, order code alone denied
+PASS market/currency matrix and native payment rejection on the running API
+PASS external shopper and internal operator without grants cannot use Admin; registered login closed
+PASS API, worker and storefront reject live mode; swapped backend channel blocks storefront startup
+P1 浏览器回归
+PASS browser Alder Studio $32.00 private response
+PASS browser Form Desk $41.00 private response
+PASS market preview: USD fixture eligible, EUR quote-only, East browse-only, checkout closed
+PASS host-only sessions persist, replay on another host replaced, unknown host 421, supplied channel ignored
+AT-12 冷启动、迁移及队列回归
+PASS entire stack starts on a fresh volume and A renders USD 32.00
+PASS cold volume is empty
+PASS previous structure contains a real Vendure draft worth USD 18.00
+PASS failing SQL migration blocks both API and worker
+PASS actual database exception recorded
+PASS PostgreSQL observed exactly one lock holder and one waiting migrator
+PASS upgrade and repeated seeds preserve SKU, stock, price count, order ID and amount
+PASS search reindex remains queued with worker stopped
+PASS same search job completes after worker restarts and produces index rows
+PASS full Compose stop/start preserves data and services recover
+AT-12 complete
+
+仓库 lint、两个应用严格类型检查、14 个单元用例及构件／日志秘密扫描通过。
+
+[依赖审计 · npm audit --omit=dev --registry=https://registry.npmjs.org]
+{"info": 0, "low": 0, "moderate": 8, "high": 4, "critical": 0, "total": 12}
+@lingui/cli moderate · glob
+@lingui/vite-plugin moderate · @lingui/cli
+@vendure/dashboard moderate · @lingui/cli, @lingui/vite-plugin
+旧有审计条目仍开放。本卡新增的中危包条目传递归因到已有 glob 告警。

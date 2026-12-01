@@ -1,0 +1,36 @@
+M1-05 本地验收 · 2026-12-01 16:57 CST
+范围为 T-26 游客报价确认、订单修订和不可变价格快照。
+
+[环境与构建]
+Vendure 3.8.2 · Next.js 16.4.6 · PostgreSQL 18.7 · Docker Compose 5.7.0 · Chrome 157.0.8103.79
+package-lock.json SHA-256 fe6da45e80f9188d71700e09a7694075ee5b714e39f26d3ee30fd9115d7ba5b3
+apps/storefront/package-lock.json SHA-256 7fd88b967411816856d3ace5117aaa6d667a03ea48091e814237efabdb3b2f15
+commerce-p1-core:local sha256:9f6c0d0deb6787350c7e74d11679c58e034b5ff147197849d123c05ec1809d80
+commerce-p1-storefront:local sha256:ac548cd4fbd908ee7620b59c335959f31082e3bb3803fce9a97682dc64a0dc92
+PASS npm run lint, npm run typecheck, npm run build, npm test (17/17), npm run codegen:check
+PASS Commerce 与 Storefront 镜像构建，主 Compose 服务健康，A 购物车和 B 目录均返回 HTTP 200
+
+[隔离 PostgreSQL 与 Shop API]
+命令 python3 -u tests/m1-03-backend.py tests/m1-05-backend.cjs
+PASS previews write no snapshot; signed expiry, wrong currency, tampering, cross-session/channel and client amount are rejected
+PASS parallel double-click and separate tab give one immutable PostgreSQL row with correct line, tax, route and total
+PASS same-ZIP address edit and change-back invalidate both previous price confirmation and old ticket
+PASS row lock orders a native quantity edit ahead of concurrent confirmation; no stale row is inserted
+PASS expired confirmation requires a new quote version even at the same price; old rows remain; no payment or stock allocation
+PASS current catalogue price is rechecked on old-ticket retry; new USD 77.28 quote leaves historical values intact
+测试期间定位到 Vendure 地址更新及重算可能保留旧 updatedAt，改用 PostgreSQL 行版本并通过地址改回用例。
+
+[隔离 Chrome]
+命令 python3 -u tests/m1-03-browser.py tests/m1-05-browser.mjs
+PASS Chrome: visible expiry, explicit confirmation, refresh, same-price address revision and stale-ticket recovery
+PASS Chrome: USD 40.56 and 75.12, ignored form amount/currency, cross-origin request denied, blocked quote retains cart and mobile fits
+证据图片 m1-05-confirmed.png 只截取确认后的报价区域。
+
+[迁移、故障恢复与前卡回归]
+PASS npm run test:foundation 冷启动、M1-04 结构升级保留现有订单、四条迁移重跑、并发迁移锁、故障阻断 API/Worker、搜索队列恢复与服务重启
+PASS M1-03 原生游客会话、邮箱保护和购物车回归（tests/m1-03-backend.py）
+PASS M1-04 USD 40.56、75.12 与税费舍入、未知税、无路线、下架和本地市场保护（tests/m1-04-backend.cjs）
+PASS npm run test:access 原生渠道、搜索、游客、后台和支付边界
+PASS npm run scan 构建产物、运行日志、测试与证据中未发现已配置秘密值
+
+本卡无未通过项。真实支付、库存占用与后续结账页按后续卡验收。现有依赖审计遗留继续跟踪。

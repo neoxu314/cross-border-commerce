@@ -1,0 +1,53 @@
+M1-03 本地验收 · 2026-12-01 15:54 CST
+范围：T-22 / R-04、R-19 / AT-04、AT-28 的游客车、原生订单与隔离邮箱。
+
+[构建与运行]
+package-lock.json SHA-256 fe6da45e80f9188d71700e09a7694075ee5b714e39f26d3ee30fd9115d7ba5b3
+apps/storefront/package-lock.json SHA-256 7fd88b967411816856d3ace5117aaa6d667a03ea48091e814237efabdb3b2f15
+commerce-p1-core:local sha256:c2ee089c427c90f6a95b55aabe84e4107ee613fa3637e54557c23bb097825eb3
+commerce-p1-storefront:local sha256:aad82d8180435e70aad13850323cedc2841774c83e924919e04341e50c35aba1
+应用构建、Compose 构建、lint、严格类型检查、14 个单元用例、codegen 无漂移与构件/日志秘密扫描均通过。
+数据库迁移：GuestContact1796104266011；原订单保留，新增字段为可空。
+
+[隔离 PostgreSQL 与原生 Shop API]
+PASS registered and new email bind distinct no-User guests; encrypted at rest; concurrent same-order retry preserves the guest and ciphertext
+PASS existing account name, verified User and full address record unchanged; User count unchanged
+PASS native quantity, addresses and fixture route persist; invalid postcode has no eligible route
+PASS other session/channel, nested customer, login, order transition and payment paths cannot bypass the cart boundary
+
+[Chrome 浏览器与独立会话]
+PASS new address guest flow: native add, quantity, isolated contact, shipping and route persist after refresh; remove returns empty cart
+PASS existing account guest flow: native add, quantity, isolated contact, shipping and route persist after refresh; remove returns empty cart
+PASS browser-origin guard, B browse-only boundary, private response and mobile layout
+
+[AT-12 冷启动及升级、失败阻断回归]
+PASS entire stack starts on a fresh volume and A renders USD 32.00
+PASS cold volume is empty
+PASS previous structure contains a real Vendure draft worth USD 18.00
+PASS failing SQL migration blocks both API and worker
+PASS actual database exception recorded
+PASS PostgreSQL observed exactly one lock holder and one waiting migrator
+PASS upgrade and repeated seeds preserve SKU, stock, price count, order ID and amount
+PASS search reindex remains queued with worker stopped
+PASS same search job completes after worker restarts and produces index rows
+PASS full Compose stop/start preserves data and services recover
+AT-12 complete
+
+[原渠道库存与种子幂等]
+PASS seed rerun 1 preserved native item, price and stock row IDs and amounts
+PASS seed rerun 2 preserved native item, price and stock row IDs and amounts
+PASS FIX-TEE: USD 32.00, opening inventory 12, one positive stock location, zero allocated.
+PASS USD 11.00 versioned unit procurement cost confirmed in backend fixture; Shop schema exposes no cost field.
+
+[原生 API 隔离回归]
+PASS channel catalogue, shared SKU 3200/4100, B-only SKU 1800, stock, zone, language and currency defaults
+PASS indexed search returns only the active channel price for the shared SKU
+PASS native anonymous guest created with no order, Admin denied, excluded Shop mutations blocked
+PASS scoped readers see only own orders, default and opposite channels denied, order code alone denied
+PASS market/currency matrix and native payment rejection on the running API
+PASS external shopper and internal operator without grants cannot use Admin; registered login closed
+
+[运行环境负例]
+PASS API, worker and storefront reject live mode; swapped backend channel blocks storefront startup
+
+依赖锁沿用上一卡。模拟配送用于选择测试，支付与邮件关闭。

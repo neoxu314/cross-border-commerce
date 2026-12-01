@@ -1,0 +1,56 @@
+M1-04 本地验收 · 2026-12-01 16:34 CST
+范围：T-26 单市场模拟报价、税费、单路线运费和测试成本依据。
+
+[构建与运行]
+package-lock.json SHA-256 fe6da45e80f9188d71700e09a7694075ee5b714e39f26d3ee30fd9115d7ba5b3
+apps/storefront/package-lock.json SHA-256 7fd88b967411816856d3ace5117aaa6d667a03ea48091e814237efabdb3b2f15
+commerce-p1-core:local sha256:42d7f7ccfc5e8293bf44362740ca3c9042873de457c05c42db726f9d3d5c8861
+commerce-p1-storefront:local sha256:eb11505fd6c2f55c8056b2b4ae3e47b5aa492bfa62b7ab1b14d7eb53e97f577f
+原生 Vendure 3.8.2 与 PostgreSQL 18.7。应用、Docker 镜像、lint、类型检查、17 个单元用例、codegen 与构件/日志秘密扫描通过。
+m1-us-ca-v1：8% 模拟商品税，模拟配送每单 600 美分，采购依据为 M1-01 源夹具。
+
+[隔离 PostgreSQL 与原生 Shop/API 金额]
+PASS USD cents 3200 + 256 + 600 = 4056; 6400 + 512 + 600 = 7512; concurrent repeat quotes and native totals agree
+PASS missing address/route, unknown tax and browse-only market with no amount; cart survives and re-quotes
+PASS session/channel ownership, no client amount, no public cost, currency/payment guards
+PASS disabled source rate blocks; a stale pre-quote delivery amount refreshes only after fixture recovery
+PASS fractional-cent native recalculation 3021 + 242 + 600 = 3863
+PASS an existing cart cannot quote a disabled SKU
+
+[Chrome 浏览器报价]
+PASS Chrome shows one- and two-unit USD quote, hides total when address/route/market/tax blocks, and recovers same cart
+PASS checkout quote persists across refresh, payment controls absent, mobile layout fits
+
+[AT-12 冷启动、升级与失败阻断回归]
+PASS entire stack starts on a fresh volume and A renders USD 32.00
+PASS cold volume is empty
+PASS previous structure contains a real Vendure draft worth USD 18.00
+PASS failing SQL migration blocks both API and worker
+PASS actual database exception recorded
+PASS PostgreSQL observed exactly one lock holder and one waiting migrator
+PASS upgrade and repeated seeds preserve SKU, stock, price count, order ID and amount
+PASS search reindex remains queued with worker stopped
+PASS same search job completes after worker restarts and produces index rows
+PASS full Compose stop/start preserves data and services recover
+AT-12 complete
+
+[M1-03 后端旅客会话回归]
+PASS registered and new email bind distinct no-User guests; encrypted at rest; concurrent same-order retry preserves the guest and ciphertext
+PASS existing account name, verified User and full address record unchanged; User count unchanged
+PASS native quantity, addresses and fixture route persist; invalid postcode has no eligible route
+PASS other session/channel, nested customer, login, order transition and payment paths cannot bypass the cart boundary
+
+[M1-03 浏览器回归]
+PASS new address guest flow: native add, quantity, isolated contact, shipping and route persist after refresh; remove returns empty cart
+PASS existing account guest flow: native add, quantity, isolated contact, shipping and route persist after refresh; remove returns empty cart
+PASS browser-origin guard, B browse-only boundary, private response and mobile layout
+
+[原生 API 访问控制回归]
+PASS channel catalogue, shared SKU 3200/4100, B-only SKU 1800, stock, zone, language and currency defaults
+PASS indexed search returns only the active channel price for the shared SKU
+PASS native anonymous guest created with no order, Admin denied, excluded Shop mutations blocked
+PASS scoped readers see only own orders, default and opposite channels denied, order code alone denied
+PASS market/currency matrix and native payment rejection on the running API
+PASS external shopper and internal operator without grants cannot use Admin; registered login closed
+
+本地模拟验证。买家确认、报价快照、真实供应商和支付仍按后续任务签收。

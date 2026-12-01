@@ -1,0 +1,39 @@
+M1-02 本地验收 · 2026-12-01 15:36 CST
+范围：T-21 / R-03 / AT-03 的只读商品目录与详情。
+
+[构建与运行]
+package-lock.json SHA-256 fe6da45e80f9188d71700e09a7694075ee5b714e39f26d3ee30fd9115d7ba5b3
+apps/storefront/package-lock.json SHA-256 7fd88b967411816856d3ace5117aaa6d667a03ea48091e814237efabdb3b2f15
+sha256:93879f2cf0873f86a1ef17ca54540a1b9c505e151167e924c4d1566bb91dcce6
+Next.js 生产构建和 storefront Docker 镜像构建成功；主 Compose storefront 为 healthy。
+lint、严格类型检查、14 个单元用例、Shop/Admin codegen 无漂移、构件和日志秘密扫描均通过。
+
+[Chrome 店面]
+PASS A home → English catalogue → Field Tee detail → catalogue; live SKU, USD reference amount and stock
+PASS detail fits 375, 768 and 1440 CSS px; product link is keyboard operable
+PASS same slug stays channel-bound; client channel headers ignored, B-only and unknown slugs 404, unknown host 421
+
+[隔离 PostgreSQL 原生改价、库存、下架]
+PASS live Vendure price and stock edits appear immediately on catalogue and detail
+PASS disabled product disappears from catalogue and its direct URL returns 404
+
+[P1 店面浏览器回归]
+PASS browser Alder Studio $32.00 private response
+PASS browser Form Desk $41.00 private response
+PASS market preview: USD fixture eligible, EUR quote-only, East browse-only, checkout closed
+PASS host-only sessions persist, replay on another host replaced, unknown host 421, supplied channel ignored
+
+[原生 API 隔离回归]
+PASS channel catalogue, shared SKU 3200/4100, B-only SKU 1800, stock, zone, language and currency defaults
+PASS indexed search returns only the active channel price for the shared SKU
+PASS native anonymous guest created with no order, Admin denied, Shop mutations blocked
+PASS scoped readers see only own orders, default and opposite channels denied, order code alone denied
+PASS market/currency matrix and native payment rejection on the running API
+PASS external shopper and internal operator without grants cannot use Admin; registered login closed
+
+[M1-01 后台回归]
+PASS Dashboard gateway blocks Shop access, a foreign Origin, and unauthenticated catalogue queries
+PASS native Dashboard with channel A reader: FIX-TEE, USD 32.00, 12 on hand / 0 allocated; B fixture hidden
+
+后台回归按库存数值断言，在中文显示下实测通过。
+两个锁文件均沿用上一卡。后端依赖审计遗留沿用 M1-01 记录。

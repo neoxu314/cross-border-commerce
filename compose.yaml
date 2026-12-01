@@ -1,0 +1,94 @@
+name: commerce-p1
+x-runtime: &runtime
+  image: commerce-p1-core:local
+  networks: [private]
+  environment: &environment
+    APP_ENV: ${APP_ENV:?}
+    PAYMENT_MODE: ${PAYMENT_MODE:?}
+    LOCAL_WEBHOOK_SECRET: ${LOCAL_WEBHOOK_SECRET:-}
+    LOCAL_PAYMENT_WORKER: ${LOCAL_PAYMENT_WORKER:-}
+    DB_HOST: db
+    DB_PORT: 5432
+    DB_NAME: ${DB_NAME:?}
+    DB_PASSWORD: ${DB_PASSWORD:?}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+    GUEST_CONTACT_KEY: ${GUEST_CONTACT_KEY:?}
+    CHANNEL_A: ${CHANNEL_A:?}
+    CHANNEL_B: ${CHANNEL_B:?}
+    OPERATOR_A: ${OPERATOR_A:?}
+    OPERATOR_B: ${OPERATOR_B:?}
+    VENDURE_DISABLE_TELEMETRY: 'true'
+  init: true
+x-gate: &gate
+  migrate: { condition: service_completed_successfully }
+services:
+  db:
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_DB: ${DB_NAME:?}
+      POSTGRES_USER: commerce
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: [database:/var/lib/postgresql]
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U commerce -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 4s
+      retries: 40
+  migrate:
+    <<: *runtime
+    build: {context: ., target: commerce}
+    depends_on: { db: {condition: service_healthy} }
+    command: [migrate]
+  commerce:
+    <<: *runtime
+    depends_on: *gate
+    command: [api]
+    volumes: [assets:/app/assets]
+    healthcheck: &apihealth
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4320/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  worker:
+    <<: *runtime
+    depends_on: *gate
+    command: [worker]
+    volumes: [assets:/app/assets]
+    healthcheck:
+      <<: *apihealth
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4321/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  dashboard:
+    image: commerce-p1-core:local
+    profiles: [dashboard]
+    entrypoint: ["node","dist/commerce/dashboard-gateway.js"]
+    depends_on: {commerce: {condition: service_healthy}}
+    networks: [private, entry]
+    ports: ["127.0.0.1:4311:4311"]
+    init: true
+    healthcheck:
+      <<: *apihealth
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4311/dashboard/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  storefront:
+    image: commerce-p1-storefront:local
+    build: {context: ., target: storefront}
+    init: true
+    networks: [private, entry]
+    ports: ["127.0.0.1:4310:4310"]
+    depends_on: {commerce: {condition: service_healthy}}
+    environment:
+      APP_ENV: ${APP_ENV:?}
+      PAYMENT_MODE: ${PAYMENT_MODE:?}
+      SHOP_ENDPOINT: http://commerce:4320/shop-api
+      CHANNEL_A: ${CHANNEL_A:?}
+      CHANNEL_B: ${CHANNEL_B:?}
+      SESSION_SECRET: ${SESSION_SECRET:?}
+    healthcheck:
+      <<: *apihealth
+      test: ["CMD", "node", "-e", "require('http').get({host:'127.0.0.1',port:4310,path:'/health',headers:{host:'atelier.localhost'}},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+networks:
+  entry: {}
+  private: {internal: true}
+volumes:
+  assets:
+  database:
