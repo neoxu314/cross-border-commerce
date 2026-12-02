@@ -5,7 +5,7 @@ import {m1Catalog} from '../../fixtures/m1-catalog';
 import {completeAddress,knownTax,quoteFixture,routeCovers} from '../../fixtures/m1-quote';
 import {guestCartAllowed,lockCartOrder} from '../guest-cart/cart-scope';
 import {evaluate,fixtureAccount,fixtureRoute,policyVersion} from '../market/policy';
-import {calculateFixtureAmounts} from './amounts';
+import {canReprice,matchesNativeQuote} from './amounts';
 
 type QuoteBlock = 'NO_CART'|'ADDRESS_REQUIRED'|'MARKET_CLOSED'|'ITEM_UNAVAILABLE'|'NO_ROUTE'|
     'SELECT_DELIVERY'|'UNKNOWN_TAX'|'PRICE_UNAVAILABLE';
@@ -86,17 +86,19 @@ export class LocalQuoteService {
         if(order.shippingLines.length!==1 || String(order.shippingLines[0].shippingMethod.id)!==String(delivery.id)) {
             return blocked('SELECT_DELIVERY');
         }
-        const expected=calculateFixtureAmounts(variant.price,line.quantity);
-        if(!expected || ctx.channel.pricesIncludeTax || order.couponCodes.length || order.surcharges.length ||
-            delivery.price!==expected.delivery || delivery.priceWithTax!==expected.delivery) return blocked('PRICE_UNAVAILABLE');
+        if(ctx.channel.pricesIncludeTax || order.couponCodes.length || order.surcharges.length ||
+            delivery.price!==quoteFixture.shippingMinor || delivery.priceWithTax!==delivery.price) {
+            return blocked('PRICE_UNAVAILABLE');
+        }
 
-        // A previously open cart can still have totals from the pre-quote fixture.
-        const matches=(candidate:Order)=>candidate.subTotal===expected.items &&
-            candidate.subTotalWithTax===expected.items+expected.tax && candidate.shippingWithTax===expected.delivery &&
-            candidate.totalWithTax===expected.total && String(candidate.taxZoneId)===String(zone.id);
-        const priced=state!=='AddingItems' || matches(order) ? order :
-            await this.orders.applyPriceAdjustments(ctx,order,order.lines);
-        if(!matches(priced)) return blocked('PRICE_UNAVAILABLE');
+        // Refresh an editable cart if its stored lines still use an old price, tax or delivery method.
+        const matches=(candidate:Order)=>matchesNativeQuote(candidate,variant.price,zone.id,tax);
+        let priced=order;
+        if(!matches(order)) {
+            if(state!=='AddingItems' || !canReprice(variant.price,line.quantity,tax)) return blocked('PRICE_UNAVAILABLE');
+            priced=await this.orders.applyPriceAdjustments(ctx,order,order.lines);
+            if(!matches(priced)) return blocked('PRICE_UNAVAILABLE');
+        }
 
         // Vendure's address update and repricing saves can preserve the previous updatedAt.
         // Bind to PostgreSQL's row version so a change and reversal still invalidates old quotes.

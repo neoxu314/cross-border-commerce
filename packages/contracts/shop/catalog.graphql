@@ -88,12 +88,12 @@ mutation LocalPayment($input: LocalPaymentInput!) {
 }
 
 query LocalPaymentStatus($attemptId: String!) {
-  localPaymentStatus(attemptId:$attemptId) { status attemptId quoteVersion amountMinor currency expiresAt nextRound }
+  localPaymentStatus(attemptId:$attemptId) { status attemptId amountMinor currency orderCode }
 }
 
 query CheckoutPayment {
   localCheckoutPayment {
-    enabled sandboxPublishableKey
+    enabled recentOrderAttemptId sandboxPublishableKey
     attempt {
       status attemptId quoteVersion amountMinor currency expiresAt nextRound pendingAction pendingRound
       quote { itemsMinor taxMinor deliveryMinor totalMinor termsVersion confirmedUntil }
@@ -103,4 +103,8 @@ query CheckoutPayment {
 
 mutation CheckoutFixture($attemptId: String!, $decision: LocalCheckoutFixtureDecision!) {
   localCheckoutFixture(attemptId:$attemptId,decision:$decision) { accepted credential }
+}
+
+query OrderSummary($code: String!) {
+  orderByCode(code: $code) { code state currencyCode totalWithTax orderPlacedAt }
 }

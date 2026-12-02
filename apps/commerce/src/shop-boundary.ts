@@ -1,5 +1,5 @@
 import type {RequestHandler} from 'express';
-import {GraphQLError, type FieldNode, type ValidationContext} from 'graphql';
+import {GraphQLError, type FieldNode, type SelectionSetNode, type ValidationContext} from 'graphql';
 
 // The storefront and acceptance tools supply the channel explicitly, including introspection.
 export const requireChannel: RequestHandler = (req, res, next) => {
@@ -18,12 +18,37 @@ const cartMutations=new Set([
     'confirmLocalCheckoutQuote','removeLocalCartLine','localPayment','localCheckoutFixture',
 ]);
 
+const orderSummaryFields = new Set(['__typename', 'code', 'state', 'currencyCode', 'totalWithTax', 'orderPlacedAt']);
+
+function onlyOrderSummary(ctx:ValidationContext, selectionSet:SelectionSetNode) {
+    const pending = [selectionSet];
+    const visited = new Set<SelectionSetNode>();
+    for (const selections of pending) {
+        if (visited.has(selections)) continue;
+        visited.add(selections);
+        for (const selection of selections.selections) {
+            if (selection.kind === 'Field') {
+                if (selection.selectionSet || !orderSummaryFields.has(selection.name.value)) return false;
+            } else if (selection.kind === 'InlineFragment') {
+                pending.push(selection.selectionSet);
+            } else {
+                const fragment = ctx.getFragment(selection.name.value);
+                if (fragment) pending.push(fragment.selectionSet);
+            }
+        }
+    }
+    return true;
+}
+
 export function localShopRules(ctx:ValidationContext) {
     return {Field(node:FieldNode) {
         const parent=ctx.getParentType()?.name;
         const name=node.name.value;
         if (parent==='Mutation' && !cartMutations.has(name)) {
             ctx.reportError(new GraphQLError('Shopping actions are closed for this operation.'));
+        }
+        if (parent==='Query' && name==='orderByCode' && node.selectionSet && !onlyOrderSummary(ctx, node.selectionSet)) {
+            ctx.reportError(new GraphQLError('Only order summary fields are available.'));
         }
         if (parent==='Order' && name==='customer') {
             ctx.reportError(new GraphQLError('Customer details are unavailable.'));

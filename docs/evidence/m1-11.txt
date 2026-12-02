@@ -1,0 +1,22 @@
+M1-11 | 2026-12-02 | T-24 · R-06/R-19 · AT-28 order ownership and Shop summary
+Locked runtime: Vendure 3.8.2, PostgreSQL 18.7, Node 24.22.3, Docker Compose 5.7.0.
+Synthetic USD checkout with actual Vendure API, Worker and isolated PostgreSQL.
+Only the first local purchase session may read its order summary for 24 hours.
+
+Command: python3 -u tests/m1-11-order-summary.py
+PASS two settled guests with the same email read only their own USD 40.56 order; anonymous, other channel and authenticated non-owner denied uniformly
+PASS aliases and fragments cannot add private fields; direct ID lookup and unplaced cart rejected; placed summary survives a new cart
+PASS summary expires after 24 hours; persisted session expiry, revocation and token rotation beat a cached session
+PASS payment status and checkout details are suppressed for a revoked session
+PASS repeated reads leave exactly one settled payment
+PASS M1-11 order summary verification completed and temporary services were cleaned up
+
+Regressions
+PASS M1-08 browser verification completed and temporary services were cleaned up
+PASS M1-10 Worker verification completed and temporary services were cleaned up
+PASS Host build, lint, typecheck, and 19 unit tests (0 failed, 0 skipped).
+PASS Shop and Admin contract generation checks.
+PASS Access regression on the running Shop/Admin APIs, including private channel and ordinary payment-off guards.
+PASS AT-12 fresh boot, upgrade from legacy schema, seed idempotency and Worker restart.
+PASS Storefront and Dashboard available locally (HTTP 200).
+Pending later cards: buyer confirmation page (M1-12), actual Stripe Sandbox (M1-15), cross-device order access and claim (P2 follow-on).

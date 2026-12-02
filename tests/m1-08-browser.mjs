@@ -114,7 +114,7 @@ process.stdout.write(issueQuoteTicket(key,'USD',Date.now()-1,original.fingerprin
     assert.equal(submitted.length,beforeVerification);
     await challenge.page.locator('.checkout-layout').screenshot({path:'docs/evidence/m1-08-checkout.png'});
     await verify(challenge.page).click();
-    await challenge.page.getByText('Test authorization complete. Awaiting capture.',{exact:true}).waitFor();
+    await challenge.page.getByRole('heading',{name:'Payment processing',exact:true}).waitFor();
     assert.equal(submitted.length,beforeVerification+1);
     await challenge.context.close();
     console.log('PASS extra verification survives reload and resumes the second server confirmation only after explicit action');

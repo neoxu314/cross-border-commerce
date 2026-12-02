@@ -6,7 +6,7 @@ import {InventoryHold} from '../local-inventory/inventory-hold';
 import {InventoryHoldService} from '../local-inventory/inventory-hold-service';
 import {mockAccount,mockEnabled,MockIntentProvider} from './mock-intent';
 import {NativePaymentProjection} from './native-payment';
-import {LocalPaymentAttempt,LocalPaymentOperation,matchesIntent,paymentOperationKey,type AttemptState} from './payment-records';
+import {LocalPaymentAttempt,LocalPaymentOperation,matchesIntent,paymentOperationKey,type AttemptState,type IntentFact} from './payment-records';
 import {StripeWebhookReceipt} from './webhook-receipt';
 
 const channel='fixture-a';
@@ -57,7 +57,10 @@ export class LocalPaymentWorker {
         return {checked:due.length};
     }
 
-    private reconcile(ctx:RequestContext,candidate:LocalPaymentAttempt,afterDispatch=false):Promise<Dispatch|undefined> {
+    private async reconcile(ctx:RequestContext,candidate:LocalPaymentAttempt,afterDispatch=false):Promise<Dispatch|undefined> {
+        // Finish the provider read before locking commerce records. A timed-out read throws
+        // and leaves the existing attempt, stock and money operations available for retry.
+        const observation=await this.provider.observe(candidate);
         return this.connection.withTransaction(ctx,async tx=>{
             const order=await lockCartOrder(this.connection,tx,candidate.orderId);
             const attempts=this.connection.getRepository(tx,LocalPaymentAttempt);
@@ -69,7 +72,7 @@ export class LocalPaymentWorker {
             const hold=await this.connection.getRepository(tx,InventoryHold).findOne({
                 where:{quoteVersion:attempt.quoteVersion,orderId:attempt.orderId},relations:{snapshot:true},
             });
-            const fact=await this.provider.currentUnderLock(tx,attempt.id);
+            const {fact}=observation;
             if(!order || !hold || !this.boundHold(attempt,hold) || fact===null || (fact && !matchesIntent(attempt,fact))) {
                 return this.quarantine(tx,attempt);
             }
@@ -77,17 +80,20 @@ export class LocalPaymentWorker {
                 attempt.intentId=fact.id;
                 await attempts.update({id:attempt.id},{intentId:fact.id});
             }
-            const {incomplete,confirmed}=await this.recoverCheckoutOperations(tx,attempt,now);
             const expired=attempt.expiresAt.getTime()<=now.getTime() || hold.expiresAt.getTime()<=now.getTime();
 
             if(!fact) {
-                // A committed provider create would be visible while we hold the mock's dispatch lock.
-                if(expired) {
-                    if(attempt.intentId) return this.quarantine(tx,attempt);
+                if(expired && observation.absentAfterExpiry) {
+                    const completed=await this.connection.getRepository(tx,LocalPaymentOperation)
+                        .existsBy({attemptId:attempt.id,completedAt:LessThanOrEqual(now)});
+                    if(attempt.intentId || attempt.paymentId!=null || completed) return this.quarantine(tx,attempt);
                     await this.finishCancellation(tx,attempt,hold,order,now);
                 }
                 return;
             }
+            const checkout=await this.recoverCheckoutOperations(tx,attempt,observation.operations,now);
+            if(!checkout) return; // A newer checkout response committed while the worker was reading.
+            const {incomplete,confirmed}=checkout;
             const {status,amount_capturable:capturable,amount_received:received}=fact;
             if(status==='succeeded') {
                 if(received!==attempt.amountMinor || capturable!==0 || !await this.canProjectSettlement(tx,attempt,hold,order)) {
@@ -174,19 +180,24 @@ export class LocalPaymentWorker {
         return true;
     }
 
-    private async recoverCheckoutOperations(ctx:RequestContext,attempt:LocalPaymentAttempt,now:Date) {
+    private async recoverCheckoutOperations(ctx:RequestContext,attempt:LocalPaymentAttempt,
+        observed:ReadonlyMap<string,IntentFact|undefined>,now:Date) {
         const operations=this.connection.getRepository(ctx,LocalPaymentOperation);
-        const pending=await operations.findBy([
-            {attemptId:attempt.id,kind:'CREATE',completedAt:IsNull()},
-            {attemptId:attempt.id,kind:'CONFIRM',completedAt:IsNull()},
+        const checkout=await operations.findBy([
+            {attemptId:attempt.id,kind:'CREATE'}, {attemptId:attempt.id,kind:'CONFIRM'},
         ]);
         let incomplete=false;
-        for(const operation of pending) {
-            const fact=await this.provider.operation(operation.key);
-            if(fact && matchesIntent(attempt,fact)) await operations.update({key:operation.key},{completedAt:now});
-            else incomplete=true;
+        let confirmed=false;
+        for(const operation of checkout) {
+            const fact=observed.get(operation.key);
+            if(!fact || !matchesIntent(attempt,fact)) {
+                if(operation.completedAt) return;
+                incomplete=true;
+            } else {
+                if(!operation.completedAt) await operations.update({key:operation.key},{completedAt:now});
+                if(operation.kind==='CONFIRM') confirmed=true;
+            }
         }
-        const confirmed=await operations.existsBy({attemptId:attempt.id,kind:'CONFIRM',completedAt:LessThanOrEqual(now)});
         return {incomplete,confirmed};
     }
 

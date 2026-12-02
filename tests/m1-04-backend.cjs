@@ -125,6 +125,10 @@ async function main() {
     await quantity(3);
     await expectReady(3021,242,600,3863);
     console.log('PASS fractional-cent native recalculation 3021 + 242 + 600 = 3863');
+    await data('mutation($id:ID!){updateProductVariants(input:[{id:$id,price:800000000}]){price}}',{id:variant},admin,'A','admin');
+    await expectBlocked('PRICE_UNAVAILABLE');
+    assert.equal((await data('{activeOrder{totalWithTax}}')).activeOrder.totalWithTax,3863);
+    console.log('PASS overflow after repricing is blocked and the existing cart remains readable');
     await data('mutation($id:ID!){updateProduct(input:{id:$id,enabled:false}){enabled}}',{id:product.id},admin,'A','admin');
     await expectBlocked('ITEM_UNAVAILABLE');
     console.log('PASS an existing cart cannot quote a disabled SKU');

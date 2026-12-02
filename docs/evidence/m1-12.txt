@@ -1,0 +1,25 @@
+M1-12 | 2026-12-02 | T-24 · R-06/R-19 · AT-06 and AT-28, local order confirmation and staff read scope
+Locked runtime: Vendure 3.8.2, Node 24.22.3, PostgreSQL 18.7, Docker Compose 5.7.0, Chrome.
+Synthetic USD checkout with an isolated PostgreSQL database, native Vendure Worker and Dashboard.
+The read-only result page reuses the Shop order access boundary and the original host-bound session.
+
+Command: python3 -u tests/m1-12-order-result.py
+PASS browser shows processing while the Worker is stopped; refresh sends no payment and cannot show success
+PASS same browser reopens its confirmed USD 40.56 order; checkout recovery and mobile refresh do not charge again
+PASS independent shopper, no session, wrong store and unknown result reveal no order details
+PASS native Dashboard reader A sees its settled order and reader B cannot list or open it; Admin channel boundaries hold
+PASS M1-12 browser verification completed and temporary services were cleaned up
+
+Regressions
+PASS Host build, lint, typecheck and 19 unit tests (0 failed, 0 skipped).
+PASS Shop/Admin codegen and live access tests.
+PASS AT-12 fresh boot, legacy upgrade, seed idempotency and Worker restart.
+PASS M1-07 payment contract, M1-08 Chrome checkout, M1-10 Worker and M1-11 direct Shop summary.
+PASS Dedicated buyer and Dashboard demo addresses return HTTP 200.
+
+Pending later cards: refunds and actual Stripe Sandbox. No failed checks remained in M1-12.
+
+Safari 27.2 on macOS 27.2.1
+Reproduced: the Orders page showed "1–2 of 2" while the table headers and rows were blank in the rendered screenshot. The accessibility tree contained the rows.
+PASS After rebuilding the Dashboard and restarting the existing demo, a Safari screenshot shows the headers and both rows, including Payment settled and USD 40.56. The original test order and volume were retained.
+PASS Chrome M1-12 browser regression, lint, typecheck and 19 unit tests after the Safari change.

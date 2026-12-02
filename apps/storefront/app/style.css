@@ -371,3 +371,19 @@ nav a+a{margin-left:20px}.markets{max-width:720px;margin:44px 0}.markets h1{font
     width: auto;
     margin: .25em 0 0;
 }
+
+.order-result {
+    max-width: 640px;
+}
+
+.order-result-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    margin-top: 24px;
+}
+
+.order-result dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

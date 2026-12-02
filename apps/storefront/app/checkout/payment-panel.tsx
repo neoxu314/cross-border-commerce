@@ -34,7 +34,7 @@ async function request(input:Action) {
         cache:'no-store',signal:AbortSignal.timeout(10000),
     });
     if(!response.ok) throw Error('Payment request interrupted');
-    return await response.json() as {status:string;clientSecret?:string};
+    return await response.json() as {status:string;attemptId?:string;clientSecret?:string};
 }
 
 export function PaymentPanel({mode,attempt,quoteVersion,contactSaved}:{
@@ -57,6 +57,12 @@ export function PaymentPanel({mode,attempt,quoteVersion,contactSaved}:{
     function refresh() {
         startRefresh(()=>router.refresh());
     }
+    function showResult(status:string,attemptId:string) {
+        if(status!=='REQUIRES_CAPTURE' && status!=='SETTLED') return false;
+        window.location.assign('/checkout/result/'+attemptId);
+        return true;
+    }
+
     async function send(input:Action) {
         if(busy.current) return;
         busy.current=true;
@@ -67,7 +73,7 @@ export function PaymentPanel({mode,attempt,quoteVersion,contactSaved}:{
             setNotice(actionNotices[result.status]??'');
             setNewConfirmation(result.status==='NEW_CONFIRMATION_REQUIRED');
             setInterrupted(false);
-            refresh();
+            if(!result.attemptId || !showResult(result.status,result.attemptId)) refresh();
         } catch {
             setInterrupted(true);
             setNotice('The connection was interrupted. Check payment status before submitting again.');
@@ -112,11 +118,13 @@ export function PaymentPanel({mode,attempt,quoteVersion,contactSaved}:{
             {canSend && mode.kind==='sandbox' && !interrupted && <StripePaymentForm publicKey={mode.publicKey}
                 amount={Number(active!.amountMinor)}
                 onConfirm={input=>request({...input,action:'stripe-confirm',attemptId:active!.attemptId})}
-                onResult={result=>{setNotice(actionNotices[result]??'');refresh();}}/>}
+                onResult={result=>{setNotice(actionNotices[result]??'');if(!showResult(result,active!.attemptId)) refresh();}}/>}
             {active?.status==='REQUIRES_ACTION' && mode.kind==='mock' && <button type="button" disabled={disabled||interrupted}
                 onClick={()=>void send({action:'authenticate',attemptId:active.attemptId})}>Complete test verification</button>}
             {active?.status==='PROCESSING' && active.pendingAction && !newConfirmation && <button type="button"
                 disabled={disabled||interrupted} onClick={()=>void send({action:'resume',attemptId:active.attemptId})}>Resume payment</button>}
+            {active && (interrupted || ['PROCESSING','REQUIRES_CAPTURE','REVIEW_REQUIRED'].includes(active.status)) &&
+                <p className="checkout-note"><a href={'/checkout/result/'+active.attemptId}>View order status</a></p>}
             {(active || interrupted) && <button className="text-button checkout-status-link" type="button" disabled={disabled}
                 onClick={()=>{setInterrupted(false);setNotice('');refresh();}}>Check payment status</button>}
         </>}

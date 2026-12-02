@@ -32,15 +32,21 @@
 
 结束使用时运行 `./scripts/docker compose --profile dashboard stop`，保留数据库卷和本地配置。若源码已更新，重新运行 `./scripts/start` 构建镜像，再启动 Dashboard。
 
+## 当前进度与付款方案
+
+本地商城已完成 M1-01 至 M1-11 的功能验收。M1-12 提供买家处理中／订单确认页和按渠道隔离的原生后台订单查看。付款及退款采用 Vendure 原生记录和 Stripe 官方 SDK；项目负责把每次操作绑定到买家确认的报价或客服批准的退款申请。真实 Stripe 沙盒连接排在 M1-14A，付款与退款实测排在 M1-15。
+
+从根目录完成下方的宿主机依赖安装后，可运行 `node tests/stripe-plugin-compatibility.cjs` 复查社区插件 2.0.0。首次从 npm 获取校验过的发布包，Stripe 请求全程使用内存测试数据。输出的 `PASS` 是已具备的能力，`GAP` 是复现的项目需求差异。[验证记录](docs/evidence/payment-architecture.md) · [实时签收表](ROADMAP.md)
+
 ## 验收和开发检查
 
-当前交付验收见 [M1-10 付款 Worker 操作卡](docs/M1-10.md) 与 [脱敏测试证据](docs/evidence/m1-10.txt)。从已构建镜像的项目根目录运行：
+当前交付验收见 [M1-12 订单确认操作卡](docs/M1-12.md) 与 [脱敏测试证据](docs/evidence/m1-12.txt)。从已构建镜像的项目根目录运行：
 
 ```sh
-python3 -u tests/m1-10-worker.py
+python3 -u tests/m1-12-order-result.py
 ```
 
-脚本在独立 Compose 项目中模拟付款，结束后清理该次测试的容器和数据卷。成功标志为 `PASS M1-10 Worker verification completed and temporary services were cleaned up`。
+脚本在独立 Compose 项目中模拟付款，结束后清理该次测试的容器和数据卷。成功标志为 `PASS M1-12 browser verification completed and temporary services were cleaned up`。
 
 首次准备宿主机开发和检查时运行：
 

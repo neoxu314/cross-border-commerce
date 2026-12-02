@@ -14,6 +14,7 @@ import {inventoryAllocationStrategy,inventoryOrderProcess} from './plugins/local
 import {FixtureTaxZone} from './plugins/local-quote/tax-zone';
 import {deliveryChecker,LocalGuestOrders} from './plugins/guest-cart/cart-scope';
 import {OrderScopedGuestCheckout} from './plugins/guest-cart/guest-checkout';
+import {GuestOrderAccess} from './plugins/guest-cart/order-access';
 import path from 'node:path';
 import { defaultOrderProcess,DefaultJobQueuePlugin,DefaultSchedulerPlugin,DefaultSearchPlugin,VendureConfig } from '@vendure/core';
 
@@ -54,7 +55,7 @@ export const config: VendureConfig = {
     orderOptions: {
         process:[inventoryOrderProcess,defaultOrderProcess],
         stockAllocationStrategy:inventoryAllocationStrategy,
-        orderByCodeAccessStrategy: {canAccessOrder: () => false},
+        orderByCodeAccessStrategy: new GuestOrderAccess(),
         activeOrderStrategy: new LocalGuestOrders(),
         guestCheckoutStrategy: new OrderScopedGuestCheckout(secret('GUEST_CONTACT_KEY')),
     },

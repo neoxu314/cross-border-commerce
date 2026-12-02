@@ -76,6 +76,7 @@ class LocalPaymentResolver {
             currency: CurrencyCode
             expiresAt: String
             nextRound: Int
+            orderCode: String
             clientSecret: String
         }
         type LocalPaymentCheckoutQuote {
@@ -98,7 +99,12 @@ class LocalPaymentResolver {
             pendingRound: Int
             quote: LocalPaymentCheckoutQuote!
         }
-        type LocalCheckoutPayment { enabled: Boolean!, attempt: LocalPaymentCheckoutAttempt, sandboxPublishableKey: String }
+        type LocalCheckoutPayment {
+            enabled: Boolean!
+            attempt: LocalPaymentCheckoutAttempt
+            recentOrderAttemptId: String
+            sandboxPublishableKey: String
+        }
         enum LocalCheckoutFixtureDecision { authorize action decline cancel authenticate }
         type LocalCheckoutFixtureResult { accepted: Boolean!, credential: String }
         extend type Mutation {localPayment(input: LocalPaymentInput!): LocalPaymentResult!}

@@ -65,10 +65,21 @@ export class MockIntentProvider {
             .findOne({where:{attemptId},order:{sequence:'DESC'}}))?.result);
     }
 
-    async currentUnderLock(ctx:RequestContext,attemptId:string) {
-        const events=await this.lock(ctx,attemptId);
-        const event=await events.findOne({where:{attemptId},order:{sequence:'DESC'}});
-        return event ? providerFact(event.result)??null : undefined;
+    // A single provider-side observation for the worker. Only this fixture can prove
+    // that CREATE was never accepted: it shares the lock and expiry check with execute().
+    async observe(attempt:LocalPaymentAttempt) {
+        return this.connection.withTransaction(async ctx=>{
+            const events=await this.lock(ctx,attempt.id);
+            const history=await events.find({where:{attemptId:attempt.id},order:{sequence:'DESC'}});
+            const operations=new Map(history.map(event=>[event.key,providerFact(event.result)]));
+            const latest=history[0];
+            const checkedAt=new Date();
+            return {
+                fact:latest ? operations.get(latest.key) ?? null : undefined,
+                operations,
+                absentAfterExpiry:!latest && checkedAt >= attempt.expiresAt,
+            };
+        });
     }
 
     // An expired credential may be replaced only with authoritative proof that the fixture

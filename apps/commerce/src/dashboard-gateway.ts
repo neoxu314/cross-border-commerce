@@ -1,6 +1,8 @@
 import {createServer, request} from 'node:http';
 
-const allowedHosts = new Set(['127.0.0.1:4311', 'localhost:4311']);
+const publicPort = process.env.DASHBOARD_PUBLIC_PORT ?? '4311';
+if (!/^[1-9]\d{3,4}$/.test(publicPort) || Number(publicPort)>65535) throw Error('Invalid Dashboard port');
+const allowedHosts = new Set(['127.0.0.1:'+publicPort, 'localhost:'+publicPort]);
 const forwardedHeaders = new Set(['accept', 'accept-language', 'authorization', 'content-type', 'content-length', 'vendure-token', 'apollo-require-preflight']);
 
 function serveDashboard() {

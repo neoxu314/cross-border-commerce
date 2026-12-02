@@ -1,8 +1,9 @@
 import {Injectable} from '@nestjs/common';
-import {Logger,Session,TransactionalConnection,type ID,type RequestContext} from '@vendure/core';
+import {Logger,OrderService,Session,TransactionalConnection,type ID,type RequestContext} from '@vendure/core';
 import {createHmac,randomUUID} from 'node:crypto';
-import {IsNull} from 'typeorm';
+import {IsNull,Not} from 'typeorm';
 import {guestCartAllowed,lockCartOrder} from '../guest-cart/cart-scope';
+import {findLiveGuestSession,isRecentGuestOrder} from '../guest-cart/order-access';
 import {InventoryHold} from '../local-inventory/inventory-hold';
 import {InventoryHoldService} from '../local-inventory/inventory-hold-service';
 import {issueMockConfirmation,mockAccount,mockEnabled,MockIntentProvider,readMockConfirmation,type MockDecision} from './mock-intent';
@@ -31,7 +32,7 @@ export class LocalPaymentService {
     private readonly key=Buffer.from(process.env.GUEST_CONTACT_KEY??'','hex');
 
     constructor(private readonly connection:TransactionalConnection,private readonly inventory:InventoryHoldService,
-        private readonly provider:MockIntentProvider) {}
+        private readonly provider:MockIntentProvider, private readonly orders:OrderService) {}
 
     async begin(ctx:RequestContext,quoteVersion:string) {
         if(!mockEnabled()) return reject('DISABLED');
@@ -129,20 +130,43 @@ export class LocalPaymentService {
 
     async status(ctx:RequestContext,attemptId:string) {
         if(!mockEnabled()) return reject('DISABLED');
-        const scope=this.owner(ctx);
-        if(!scope || !uuid.test(attemptId)) return reject('NOT_AVAILABLE');
-        const attempt=await this.connection.getRepository(ctx,LocalPaymentAttempt).findOneBy({id:attemptId,...scope});
-        return attempt?view(attempt):reject('NOT_AVAILABLE');
+        if(!uuid.test(attemptId)) return reject('NOT_AVAILABLE');
+        const session=await findLiveGuestSession(this.connection,ctx);
+        if(!session) return reject('NOT_AVAILABLE');
+        const attempt=await this.connection.getRepository(ctx,LocalPaymentAttempt).findOneBy({
+            id:attemptId,sessionId:session.id,channel:ctx.channel.code,environment:'local',account:mockAccount,currency:'USD',
+        });
+        if(!attempt) return reject('NOT_AVAILABLE');
+        const orderCode=await this.placedOrderCode(ctx,attempt);
+        if(attempt.paymentId!=null && !orderCode) return reject('NOT_AVAILABLE');
+        if(!orderCode && Date.now()-attempt.createdAt.getTime()>=24*60*60*1000) return reject('NOT_AVAILABLE');
+        return {...view(attempt),orderCode};
+    }
+
+    private async placedOrderCode(ctx:RequestContext,attempt:LocalPaymentAttempt) {
+        if(attempt.paymentId==null) return;
+        const order=await this.orders.findOne(ctx,attempt.orderId,['customer','customer.user']);
+        if(order && isRecentGuestOrder(order)) return order.code;
     }
 
     async checkout(ctx:RequestContext) {
         if(!mockEnabled()) return {enabled:false,attempt:null};
+        const session=await findLiveGuestSession(this.connection,ctx);
+        if(!session) return {enabled:false,attempt:null};
+        const attempts=this.connection.getRepository(ctx,LocalPaymentAttempt);
         const scope=this.owner(ctx);
-        if(!scope) return {enabled:guestCartAllowed(ctx),attempt:null};
-        const attempt=await this.connection.getRepository(ctx,LocalPaymentAttempt).findOne({
+        const attempt=scope && await attempts.findOne({
             where:scope,order:{createdAt:'DESC'},relations:{hold:{snapshot:true}},
         });
-        if(!attempt) return {enabled:true,attempt:null};
+        if(!attempt || attempt.state==='SETTLED') {
+            const recent=attempt??await attempts.findOne({
+                where:{sessionId:session.id,channel:ctx.channel.code,environment:'local',account:mockAccount,currency:'USD',
+                    state:'SETTLED',paymentId:Not(IsNull())},
+                order:{createdAt:'DESC'},
+            });
+            const recentOrderAttemptId=recent && await this.placedOrderCode(ctx,recent)?recent.id:null;
+            return {enabled:true,attempt:null,recentOrderAttemptId};
+        }
         const {itemsMinor,taxMinor,deliveryMinor,totalMinor,termsVersion}=attempt.hold.snapshot.basis;
         const pending=attempt.state==='PROCESSING' ? await this.connection.getRepository(ctx,LocalPaymentOperation)
             .findOne({where:[

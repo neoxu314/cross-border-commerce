@@ -8,7 +8,7 @@ const host='http://127.0.0.1:4320';
 const secret=process.env.LOCAL_WEBHOOK_SECRET;
 const db=new Client({host:process.env.DB_HOST,port:Number(process.env.DB_PORT),
     database:process.env.DB_NAME,user:'commerce',password:process.env.DB_PASSWORD});
-const cases=['notified','silent','interrupted','wrongAmount','unallocated','notAuthorized','placedExpired','expired'];
+const cases=['notified','silent','interrupted','wrongAmount','unallocated','notAuthorized','placedExpired','missingFact','expired'];
 const amount=4056;
 const contact={firstName:'Worker',lastName:'Fixture',emailAddress:'payment-worker@example.invalid'};
 const address={fullName:'Worker Fixture',streetLine1:'10 Fixture Way',city:'Testville',province:'CA',
@@ -188,6 +188,10 @@ async function prepare() {
     `);
     await db.query(`UPDATE local_mock_intent_event SET result=jsonb_set(result,'{amount}',to_jsonb(4055))
         WHERE "attemptId"=$1 AND result->>'status'='requires_capture'`,[wrongAmount.id]);
+    // The provider no longer returns an object for a known authorization.
+    // Its missing result is not proof that this stock can be released.
+    await db.query('DELETE FROM local_mock_intent_event WHERE "attemptId"=$1',[fixtures.missingFact.id]);
+    await db.query('UPDATE local_payment_attempt SET "expiresAt"=now() WHERE id=$1',[fixtures.missingFact.id]);
     // Corrupt only the synthetic repository-owned hold reference; the native allocation data is untouched.
     await db.query(`UPDATE inventory_hold SET "allocationId"=(
         SELECT "allocationId" FROM inventory_hold WHERE "quoteVersion"=$1) WHERE "quoteVersion"=$2`,
@@ -254,6 +258,22 @@ function assertPlacedCancellation(result) {
     assert.deepEqual(result.payments.map(p=>[p.id,p.state,p.amount]),[[result.paymentId,'Cancelled',amount]]);
 }
 
+async function checkProviderReadDoesNotLockOrder(attempt) {
+    const key='local-mock-intent:'+attempt.id;
+    await db.query('SELECT pg_advisory_lock(hashtext($1))',[key]);
+    try {
+        await db.query('UPDATE local_payment_attempt SET "reconcileAfter"=now() WHERE id=$1',[attempt.id]);
+        await eventually('worker waiting for provider read',async()=>{
+            const {rows}=await db.query('SELECT pid FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid))');
+            return rows.length;
+        },count=>count>0);
+        await db.query('SELECT id FROM "order" WHERE id=$1 FOR UPDATE NOWAIT',[attempt.orderId]);
+    } finally {
+        await db.query('SELECT pg_advisory_unlock(hashtext($1))',[key]);
+    }
+    console.log('PASS slow provider lookup leaves the commerce order unlocked');
+}
+
 async function interrupted() {
     const fixtures=await rowsByCase();
     const {notified,silent,interrupted,wrongAmount,unallocated,notAuthorized,placedExpired,expired}=fixtures;
@@ -286,6 +306,10 @@ async function interrupted() {
         [0,0,0,0]);
     console.log('PASS a signed success notice alone cannot authorize or settle an unconfirmed payment');
 
+    await checkProviderReadDoesNotLockOrder(notAuthorized);
+    const unknown=await eventually('missing provider fact',()=>snapshot(fixtures.missingFact),r=>r.state==='REVIEW_REQUIRED');
+    assert.deepEqual([unknown.captures,unknown.releases,unknown.settlements,unknown.payments.length],[0,0,0,0]);
+    console.log('PASS missing provider object for a known authorization retains stock for review');
     const mismatch=await eventually('mismatched amount quarantined',()=>snapshot(wrongAmount),r=>r.state==='REVIEW_REQUIRED');
     assert.deepEqual([mismatch.captures,mismatch.providerCaptures,mismatch.payments.length],[0,0,0]);
     const invalidHold=await eventually('mismatched allocation prevented capture',()=>snapshot(unallocated),

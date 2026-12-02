@@ -51,6 +51,9 @@ export default async function CheckoutPage({searchParams}:{searchParams:Promise<
             <nav className="product-breadcrumb" aria-label="Checkout navigation"><a href="/cart">← Back to cart</a></nav>
             <h1>Checkout</h1>
             {notice && <p className="cart-notice" role="status">{notice}</p>}
+            {checkout.recentOrderAttemptId && <p className="cart-notice">
+                <a href={'/checkout/result/'+checkout.recentOrderAttemptId}>View recent order</a>
+            </p>}
             {!order?.lines.length ? <p>Your cart is empty. <a href="/products">Browse the collection</a>.</p> :
                 <div className="cart-layout checkout-layout">
                     <section aria-labelledby="order-title" className="checkout-order">

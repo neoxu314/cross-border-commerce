@@ -46,6 +46,7 @@ const server=http.createServer(async(req,res)=>{
     const isCart=path==='/cart' && site.cartEnabled;
     const isCheckout=path==='/checkout' && site.cartEnabled;
     const isCheckoutPayment=path==='/checkout/payment' && site.cartEnabled;
+    const isOrderResult=/^\/checkout\/result\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(path);
     if(req.method==='POST' && (isCart || isCheckout || isCheckoutPayment)) {
         if(req.headers.origin!=='http://'+authority) {res.writeHead(403);res.end();return;}
         const sendJSON=(code,value)=>{
@@ -82,7 +83,11 @@ const server=http.createServer(async(req,res)=>{
     }
     if(path==='/robots.txt') {res.setHeader('content-type','text/plain');res.end('User-agent: *\nDisallow: /\n');return;}
     const isProductPage = /^\/products(?:\/[^/]+)?\/?$/.test(path) && !/%(?:2f|5c|00)/i.test(path);
-    if(path==='/' || path==='/market' || isProductPage || isCart || isCheckout) {
+    if(isOrderResult) {
+        res.setHeader('referrer-policy','no-referrer');
+        const token=unseal(cookieScope,guestCookie(req),secret);
+        if(token) req.headers['x-store-session']=token;
+    } else if(path==='/' || path==='/market' || isProductPage || isCart || isCheckout) {
         try {
             const previous=unseal(cookieScope,guestCookie(req),secret);
             const current=await guest(site,previous);

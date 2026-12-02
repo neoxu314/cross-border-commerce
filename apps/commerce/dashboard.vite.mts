@@ -15,10 +15,27 @@ Object.assign(process.env, {
     GUEST_CONTACT_KEY: '0'.repeat(64),
 });
 
+// Safari lays out these Vendure card tables but can leave their rows unpainted.
+// Scope the fallback to WebKit's Safari feature and Vendure's scrolling table wrapper.
+const safariTableStyles = {
+    name: 'dashboard-safari-table',
+    transformIndexHtml: () => [{
+        tag: 'style',
+        injectTo: 'head' as const,
+        children: `
+            @supports (-webkit-appearance: -apple-pay-button) {
+                [data-slot="card-table"] > [data-slot="table-container"] > table {
+                    display: block;
+                }
+            }
+        `,
+    }],
+};
+
 export default defineConfig({
     base: '/dashboard/',
     build: { outDir: fileURLToPath(new URL('../../dist/dashboard', import.meta.url)) },
-    plugins: [vendureDashboardPlugin({
+    plugins: [safariTableStyles, vendureDashboardPlugin({
         vendureConfigPath: new URL('./src/config.ts', import.meta.url),
         vendureConfigExport: 'config',
         api: {host: 'auto', port: 'auto', adminApiPath: 'admin-api'},

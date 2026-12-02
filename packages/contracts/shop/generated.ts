@@ -1735,12 +1735,12 @@ export type LocalPaymentStatusQueryVariables = Exact<{
 }>;
 
 
-export type LocalPaymentStatusQuery = { __typename?: 'Query', localPaymentStatus: { __typename?: 'LocalPaymentResult', status: LocalPaymentStatus, attemptId?: string | null, quoteVersion?: string | null, amountMinor?: string | null, currency?: CurrencyCode | null, expiresAt?: string | null, nextRound?: number | null } };
+export type LocalPaymentStatusQuery = { __typename?: 'Query', localPaymentStatus: { __typename?: 'LocalPaymentResult', status: LocalPaymentStatus, attemptId?: string | null, amountMinor?: string | null, currency?: CurrencyCode | null, orderCode?: string | null } };
 
 export type CheckoutPaymentQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type CheckoutPaymentQuery = { __typename?: 'Query', localCheckoutPayment: { __typename?: 'LocalCheckoutPayment', enabled: boolean, sandboxPublishableKey?: string | null, attempt?: { __typename?: 'LocalPaymentCheckoutAttempt', status: LocalPaymentStatus, attemptId: string, quoteVersion: string, amountMinor: string, currency: CurrencyCode, expiresAt: string, nextRound?: number | null, pendingAction?: LocalPaymentAction | null, pendingRound?: number | null, quote: { __typename?: 'LocalPaymentCheckoutQuote', itemsMinor: string, taxMinor: string, deliveryMinor: string, totalMinor: string, termsVersion: string, confirmedUntil: string } } | null } };
+export type CheckoutPaymentQuery = { __typename?: 'Query', localCheckoutPayment: { __typename?: 'LocalCheckoutPayment', enabled: boolean, recentOrderAttemptId?: string | null, sandboxPublishableKey?: string | null, attempt?: { __typename?: 'LocalPaymentCheckoutAttempt', status: LocalPaymentStatus, attemptId: string, quoteVersion: string, amountMinor: string, currency: CurrencyCode, expiresAt: string, nextRound?: number | null, pendingAction?: LocalPaymentAction | null, pendingRound?: number | null, quote: { __typename?: 'LocalPaymentCheckoutQuote', itemsMinor: string, taxMinor: string, deliveryMinor: string, totalMinor: string, termsVersion: string, confirmedUntil: string } } | null } };
 
 export type CheckoutFixtureMutationVariables = Exact<{
   attemptId: Scalars['String']['input'];
@@ -1749,6 +1749,13 @@ export type CheckoutFixtureMutationVariables = Exact<{
 
 
 export type CheckoutFixtureMutation = { __typename?: 'Mutation', localCheckoutFixture: { __typename?: 'LocalCheckoutFixtureResult', accepted: boolean, credential?: string | null } };
+
+export type OrderSummaryQueryVariables = Exact<{
+  code: Scalars['String']['input'];
+}>;
+
+
+export type OrderSummaryQuery = { __typename?: 'Query', orderByCode?: { __typename?: 'Order', code: string, state: string, currencyCode: CurrencyCode, totalWithTax: number, orderPlacedAt?: string | null } | null };
 
 export const CatalogDocument = "query Catalog {\n  activeChannel {\n    code\n    defaultLanguageCode\n    defaultCurrencyCode\n    availableLanguageCodes\n    availableCurrencyCodes\n  }\n  products(options: {take: 20, sort: {id: ASC}}) {\n    items {\n      slug\n      name\n      variants {\n        id\n        sku\n        name\n        priceWithTax\n        currencyCode\n        stockLevel\n      }\n    }\n  }\n}";
 export const GuestSessionDocument = "query GuestSession {\n  activeOrder {\n    id\n  }\n}";
@@ -1764,6 +1771,7 @@ export const CartRouteDocument = "mutation CartRoute($methods: [ID!]!) {\n  setO
 export const LocalCheckoutQuoteDocument = "query LocalCheckoutQuote {\n  localCheckoutQuote {\n    status\n    reason\n    currency\n    policyVersion\n    itemsMinor\n    taxMinor\n    deliveryMinor\n    totalMinor\n    ticket\n    expiresAt\n    confirmedUntil\n    confirmedQuoteVersion\n    termsVersion\n  }\n}";
 export const ConfirmLocalCheckoutQuoteDocument = "mutation ConfirmLocalCheckoutQuote($ticket: String!) {\n  confirmLocalCheckoutQuote(ticket: $ticket) {\n    status\n    confirmedQuoteVersion\n  }\n}";
 export const LocalPaymentDocument = "mutation LocalPayment($input: LocalPaymentInput!) {\n  localPayment(input: $input) {\n    status\n    attemptId\n    quoteVersion\n    amountMinor\n    currency\n    expiresAt\n    nextRound\n    clientSecret\n  }\n}";
-export const LocalPaymentStatusDocument = "query LocalPaymentStatus($attemptId: String!) {\n  localPaymentStatus(attemptId: $attemptId) {\n    status\n    attemptId\n    quoteVersion\n    amountMinor\n    currency\n    expiresAt\n    nextRound\n  }\n}";
-export const CheckoutPaymentDocument = "query CheckoutPayment {\n  localCheckoutPayment {\n    enabled\n    sandboxPublishableKey\n    attempt {\n      status\n      attemptId\n      quoteVersion\n      amountMinor\n      currency\n      expiresAt\n      nextRound\n      pendingAction\n      pendingRound\n      quote {\n        itemsMinor\n        taxMinor\n        deliveryMinor\n        totalMinor\n        termsVersion\n        confirmedUntil\n      }\n    }\n  }\n}";
+export const LocalPaymentStatusDocument = "query LocalPaymentStatus($attemptId: String!) {\n  localPaymentStatus(attemptId: $attemptId) {\n    status\n    attemptId\n    amountMinor\n    currency\n    orderCode\n  }\n}";
+export const CheckoutPaymentDocument = "query CheckoutPayment {\n  localCheckoutPayment {\n    enabled\n    recentOrderAttemptId\n    sandboxPublishableKey\n    attempt {\n      status\n      attemptId\n      quoteVersion\n      amountMinor\n      currency\n      expiresAt\n      nextRound\n      pendingAction\n      pendingRound\n      quote {\n        itemsMinor\n        taxMinor\n        deliveryMinor\n        totalMinor\n        termsVersion\n        confirmedUntil\n      }\n    }\n  }\n}";
 export const CheckoutFixtureDocument = "mutation CheckoutFixture($attemptId: String!, $decision: LocalCheckoutFixtureDecision!) {\n  localCheckoutFixture(attemptId: $attemptId, decision: $decision) {\n    accepted\n    credential\n  }\n}";
+export const OrderSummaryDocument = "query OrderSummary($code: String!) {\n  orderByCode(code: $code) {\n    code\n    state\n    currencyCode\n    totalWithTax\n    orderPlacedAt\n  }\n}";
