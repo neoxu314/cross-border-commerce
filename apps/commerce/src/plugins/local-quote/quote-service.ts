@@ -1,10 +1,10 @@
 import {Injectable} from '@nestjs/common';
 import {Order,OrderService,ProductVariantService,StockLevelService,
     TaxRateService,TransactionalConnection,ZoneService,type RequestContext} from '@vendure/core';
-import {m1Catalog} from '../../fixtures/m1-catalog';
+import {localCatalog} from '../../fixtures/m1-catalog';
 import {completeAddress,knownTax,quoteFixture,routeCovers} from '../../fixtures/m1-quote';
 import {guestCartAllowed,lockCartOrder} from '../guest-cart/cart-scope';
-import {evaluate,fixtureAccount,fixtureRoute,policyVersion} from '../market/policy';
+import {evaluate,fixtureAccount,fixtureRoute,localWestMarket,policyVersion} from '../market/policy';
 import {canReprice,matchesNativeQuote} from './amounts';
 
 type QuoteBlock = 'NO_CART'|'ADDRESS_REQUIRED'|'MARKET_CLOSED'|'ITEM_UNAVAILABLE'|'NO_ROUTE'|
@@ -49,7 +49,7 @@ export class LocalQuoteService {
         if(!completeAddress(address)) return blocked('ADDRESS_REQUIRED');
 
         const market=address.countryCode===quoteFixture.country &&
-            address.province?.trim().toUpperCase()===quoteFixture.province ? 'sample-west':'sample-east';
+            address.province?.trim().toUpperCase()===quoteFixture.province ? localWestMarket(ctx.channel.code):'sample-east';
         const line=order.lines[0];
         const marketPolicy=evaluate({
             environment:process.env.APP_ENV??'',channel:ctx.channel.code,market,
@@ -58,12 +58,13 @@ export class LocalQuoteService {
         });
         if(!marketPolicy.sandboxValidUntil) return blocked('MARKET_CLOSED');
 
+        const fixture=localCatalog(ctx.channel.code);
         const variant=await this.variants.findOne(ctx,line.productVariant.id,['product']);
-        if(order.lines.length!==1 || variant?.sku!==m1Catalog.sku || !variant.enabled ||
-            !variant.product?.enabled || m1Catalog.unitCost.currency!==order.currencyCode ||
-            !m1Catalog.unitCost.source || m1Catalog.unitCost.amountMinor<=0) return blocked('ITEM_UNAVAILABLE');
+        if(!fixture || order.lines.length!==1 || variant?.sku!==fixture.sku || !variant.enabled ||
+            !variant.product?.enabled || fixture.unitCost.currency!==order.currencyCode ||
+            !fixture.unitCost.source || fixture.unitCost.amountMinor<=0) return blocked('ITEM_UNAVAILABLE');
         const stockLevels=await this.stock.getStockLevelsForVariant(ctx,variant.id);
-        const source=stockLevels.find(level=>level.stockLocation.name===m1Catalog.stockLocation);
+        const source=stockLevels.find(level=>level.stockLocation.name===fixture.stockLocation);
         if(!source || stockLevels.some(level=>level.stockLocation.id!==source.stockLocation.id && level.stockOnHand>0)) {
             return blocked('ITEM_UNAVAILABLE');
         }

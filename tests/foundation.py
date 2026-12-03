@@ -107,7 +107,7 @@ def run():
     const fs=require('node:fs');
     config.dbConnectionOptions.migrations=fs.readdirSync('/app/dist/commerce/migrations')
         .filter(name=>!['-LocalPaymentAttempt.js','-PaymentCredentialExpiry.js','-StripeWebhookReceipt.js',
-            '-PaymentReconciliation.js'].some(suffix=>name.endsWith(suffix)))
+            '-PaymentReconciliation.js','-LocalRefundRequest.js','-MockRefundAndCorrection.js'].some(suffix=>name.endsWith(suffix)))
         .map(name=>'/app/dist/commerce/migrations/'+name);
     config.plugins=config.plugins.filter(plugin=>plugin.name!=='LocalPaymentPlugin');
     config.schedulerOptions.tasks=[];
@@ -128,11 +128,12 @@ def run():
         for f in runs:
             f.result()
         check(contended, 'PostgreSQL observed exactly one lock holder and one waiting migrator')
-    check(snapshot() == before and sql('select count(*) from migrations')=='9' and
+    check(snapshot() == before and sql('select count(*) from migrations')=='11' and
           sql("select basis->>'totalMinor' from order_price_snapshot")=='1800' and
           sql('select count(*) from inventory_hold')=='0' and sql('select count(*) from local_payment_attempt')=='0' and
-          sql('select count(*) from stripe_webhook_receipt')=='0',
-          'upgrade and repeated seeds preserve SKU, stock, prices, order and quote history, and initialize an empty webhook inbox')
+          sql('select count(*) from stripe_webhook_receipt')=='0' and sql('select count(*) from local_refund_request')=='0' and
+          sql('select count(*) from local_mock_refund_event')=='0' and sql('select count(*) from local_refund_correction')=='0',
+          'upgrade and repeated seeds preserve SKU, stock, prices, order and quote history, and initialize empty webhook, refund and correction tables')
     compose('up','-d','--wait','commerce','worker')
     compose('stop','worker')
     reindex = """(async()=>{

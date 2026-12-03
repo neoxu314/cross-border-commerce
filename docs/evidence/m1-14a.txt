@@ -1,0 +1,35 @@
+M1-14A | 2026-12-02 | T-23 · T-24 · stripe@23.2.0 USD sandbox SDK wiring verified against local Stripe HTTP stub
+Locked runtime: Vendure 3.8.2, Node 24.22.3, PostgreSQL 18.7, Docker Compose 5.7.0, stripe-node 23.2.0 (API 2026-11-18.endive), Chrome.
+Scope boundary: Local Stripe HTTP stub only; real api.stripe.com credentials and live Stripe Sandbox transactions remain deferred to M1-15.
+
+Primary Command: python3 -u tests/m1-14a-stripe-sdk.py
+PASS mismatched Stripe account fails closed before creating any PaymentIntent
+PASS stripe-node sends exact manual USD PaymentIntent params, version header, no PII, and distinct keys for same-amount quotes
+PASS 3DS round 1/2 and capture timeout-after-commit recovery settle once without duplicate capture
+PASS card decline transitions to DECLINED and Worker cancels uncaptured PI + releases inventory
+PASS timeout-first-query refund recovery, 3 independent re_stub IDs, signed webhook failure release, and zero DB secrets
+PASS storefront sandbox proxy completed 3DS confirm flow and rendered confirmed USD 40.56 order without secret exposure
+PASS ephemeral Stripe secret, webhook secret and client_secret are absent from M1-14A logs
+PASS M1-14A stripe-node sandbox wiring verified against local stub and cleaned up
+
+Unit, Contract & Foundation Checks (run against final images / source)
+PASS npm run lint (eslint + storefront import boundary check)
+PASS npm run typecheck (apps/commerce + apps/storefront)
+PASS npm run build (commerce + storefront) and npm run build:dashboard (1 Dashboard extension bundled)
+PASS npm test: 27/27 passed (0 failed, 0 skipped), including blank STRIPE_* Compose default checks and sandbox/live guards
+PASS npm run codegen:check (shop and admin GraphQL schemas and generated contracts verified)
+PASS npm run test:access (regular PAYMENT_MODE=off stack)
+PASS npm run test:foundation (AT-12 cold boot, legacy upgrade, lock contention, seed idempotency, Worker restart)
+
+M1 Mock Regression Suite (run sequentially after M1-14A changes; all temporary projects cleaned up)
+PASS python3 -u tests/m1-07-payment.py
+PASS python3 -u tests/m1-08-browser.py
+PASS python3 -u tests/m1-09-webhook.py
+PASS python3 -u tests/m1-10-worker.py
+PASS python3 -u tests/m1-11-order-summary.py
+PASS python3 -u tests/m1-12-order-result.py
+PASS python3 -u tests/m1-13-refund-request.py
+PASS python3 -u tests/m1-14-refund-worker.py
+
+Note: Old already-accepted demo containers (commerce-m1-*) were stopped cleanly (preserving all named volumes) so Docker image builds stay within the 4.79 GiB Colima VM limit.
+Pending later card: M1-15 real USD Stripe Sandbox E2E acceptance (requires explicit sandbox credential authorization).

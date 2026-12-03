@@ -1,6 +1,7 @@
 import {Payment,type ID} from '@vendure/core';
 import {Column,Entity,Index,JoinColumn,ManyToOne,PrimaryColumn} from 'typeorm';
 import {InventoryHold} from '../local-inventory/inventory-hold';
+import {fixtureAccount} from '../market/policy';
 
 export type AttemptState='PROCESSING'|'READY'|'REQUIRES_ACTION'|'REQUIRES_CAPTURE'|'DECLINED'|'CANCELED'|'REVIEW_REQUIRED'|'SETTLED';
 export type OperationKind='CREATE'|'CONFIRM'|'CAPTURE'|'CANCEL';
@@ -8,17 +9,22 @@ export type IntentStatus='requires_payment_method'|'requires_action'|'requires_c
 export interface IntentFact {
     id:string;
     attemptId:string;
+    quoteVersion?:string;
     amount:number;
     currency:'usd';
     livemode:false;
     account:string;
-    confirmation_method:'manual';
+    confirmation_method:string;
     capture_method:'manual';
     payment_method_types:['card'];
     status:IntentStatus;
     amount_capturable?:number;
     amount_received?:number;
+    client_secret?:string|null;
+    last_payment_error?:boolean;
 }
+
+const sandboxIntentPattern=/^pi_[A-Za-z0-9]{1,125}$/;
 
 @Entity('local_payment_attempt')
 @Index('IDX_local_payment_active',['orderId'],{unique:true,where:'"closedAt" IS NULL'})
@@ -84,10 +90,21 @@ export class LocalPaymentAttempt {
     closedAt!:Date|null;
 }
 
-export function matchesIntent(attempt:LocalPaymentAttempt,fact:IntentFact) {
-    return fact.attemptId===attempt.id && fact.id===(attempt.intentId??'mock_pi_'+attempt.id) &&
+export function matchesIntent(
+    attempt:Pick<LocalPaymentAttempt,'id'|'intentId'|'quoteVersion'|'amountMinor'|'account'>,
+    fact:IntentFact,
+) {
+    const idMatches=attempt.intentId!=null
+        ? fact.id===attempt.intentId
+        : attempt.account===fixtureAccount
+            ? fact.id==='mock_pi_'+attempt.id
+            : sandboxIntentPattern.test(fact.id);
+    return idMatches &&
+        fact.attemptId===attempt.id &&
+        (fact.quoteVersion==null || fact.quoteVersion===attempt.quoteVersion) &&
         fact.amount===attempt.amountMinor && fact.currency==='usd' && fact.account===attempt.account &&
-        fact.livemode===false && fact.confirmation_method==='manual' && fact.capture_method==='manual' &&
+        fact.livemode===false && fact.capture_method==='manual' &&
+        (fact.confirmation_method==='manual' || (attempt.account!==fixtureAccount && fact.confirmation_method==='automatic')) &&
         Array.isArray(fact.payment_method_types) && fact.payment_method_types.length===1 && fact.payment_method_types[0]==='card';
 }
 

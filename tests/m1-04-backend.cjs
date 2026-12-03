@@ -84,7 +84,7 @@ async function main() {
     console.log('PASS missing address/route, unknown tax and browse-only market with no amount; cart survives and re-quotes');
 
     await expectBlocked('NO_CART',{});
-    await expectBlocked('MARKET_CLOSED',cart,'B');
+    await expectBlocked('NO_CART',cart,'B');
     assert.ok((await send('{localCheckoutQuote(amount:1){status}}')).errors);
     assert.ok((await send('mutation{setCurrencyCodeForOrder(currencyCode:EUR){__typename}}')).errors);
     assert.ok((await send('mutation{transitionOrderToState(state:"ArrangingPayment"){__typename}}')).errors);

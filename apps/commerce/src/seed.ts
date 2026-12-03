@@ -1,13 +1,14 @@
 import { INestApplicationContext } from '@nestjs/common';
-import { Administrator, AdministratorService, Channel, ChannelService, CollectionService, CurrencyCode, GlobalSettingsService,
-    LanguageCode, OrderService, Permission, ProductService, ProductVariant, ProductVariantService, RequestContextService, Role, RoleService,
+import { Administrator, AdministratorService, Channel, ChannelService, CollectionService, CurrencyCode, FacetService, FacetValueService, GlobalSettingsService,
+    LanguageCode, OrderService, Permission, ProductService, ProductVariant, ProductVariantService, RequestContextService, Role, RoleService, ShippingMethodService,
     StockLocation, StockLocationService, TaxCategoryService, TransactionalConnection, User, ZoneService } from '@vendure/core';
 import { secret } from './config';
-import { m1Catalog } from './fixtures/m1-catalog';
+import { localCatalogs } from './fixtures/m1-catalog';
 import { seedM1Delivery } from './fixtures/m1-delivery';
 import { seedM1Tax } from './fixtures/m1-tax';
 import { seedNativePaymentMethod } from './plugins/local-payment/native-payment';
-import { paymentWorkerEnabled } from './plugins/local-payment/payment-worker';
+import { paymentWorkerActive } from './plugins/local-payment/payment-runtime';
+import { refundOperatorPassword, requestLocalRefund } from './plugins/local-payment/refund-records';
 
 export async function seed(app: INestApplicationContext) {
     const db = app.get(TransactionalConnection);
@@ -27,8 +28,10 @@ export async function seed(app: INestApplicationContext) {
     const collections = app.get(CollectionService);
     collections.setApplyAllFiltersOnProductUpdates(false);
     const contextsBySite = [];
-    for (const key of ['A', 'B']) {
-        const code = key === 'A' ? m1Catalog.channel : 'fixture-b';
+    for (const key of ['A', 'B'] as const) {
+        if(key==='B' && process.env.LOCAL_SEED_SITES==='a') continue;
+        const fixture = localCatalogs[key];
+        const code = fixture.channel;
         const zoneName = 'Synthetic region ' + key;
         const zone = (await zones.findAll(root)).items.find(item => item.name === zoneName) ?? await zones.create(root,{name: zoneName});
         if (key === 'A' && !root.channel.defaultTaxZone) {
@@ -37,7 +40,7 @@ export async function seed(app: INestApplicationContext) {
         let channel = await db.getRepository(root, Channel).findOneBy({code});
         if (!channel) {
             const created = await channels.create(root, {code, token: secret('CHANNEL_' + key), defaultLanguageCode: en,
-                availableLanguageCodes: key === 'A' ? [en] : [en, LanguageCode.fr], defaultCurrencyCode: key === 'A' ? m1Catalog.currency : CurrencyCode.USD,
+                availableLanguageCodes: key === 'A' ? [en] : [en, LanguageCode.fr], defaultCurrencyCode: fixture.currency,
                 availableCurrencyCodes: [CurrencyCode.USD, CurrencyCode.EUR], pricesIncludeTax: false, trackInventory: true,
                 defaultTaxZoneId: zone.id, defaultShippingZoneId: zone.id});
             if (!(created instanceof Channel)) throw new Error('Channel seed failed: ' + created.message);
@@ -45,7 +48,7 @@ export async function seed(app: INestApplicationContext) {
         }
         if (channel.token !== secret('CHANNEL_' + key)) throw new Error('Channel configuration mismatch');
         const ctx = await contexts.create({apiType: 'admin', channelOrToken: channel.token, user: await owner()});
-        const warehouseName = key === 'A' ? m1Catalog.stockLocation : 'Fixture stock B';
+        const warehouseName = fixture.stockLocation;
         const warehouse = await db.getRepository(root, StockLocation).findOneBy({name: warehouseName}) ??
             await app.get(StockLocationService).create(ctx, {name: warehouseName});
         const roleCode = 'catalog-reader-' + key;
@@ -56,38 +59,65 @@ export async function seed(app: INestApplicationContext) {
             await app.get(AdministratorService).create(ctx, {emailAddress,firstName:'Fixture',lastName:key,
                 password:secret('OPERATOR_' + key),roleIds:[role.id]});
         }
-        contextsBySite.push({ctx, channel, warehouse});
+        const refundRoleCode = 'refund-operator-' + key;
+        const refundRole = await db.getRepository(root, Role).findOneBy({code:refundRoleCode}) ??
+            await app.get(RoleService).create(ctx, {code: refundRoleCode, description:'Controlled local refund operator',
+                permissions:[Permission.ReadOrder,requestLocalRefund.Permission],channelIds:[channel.id]});
+        const refundEmail = 'refund-' + key.toLowerCase() + '@example.invalid';
+        if (!await db.getRepository(root, Administrator).findOneBy({emailAddress:refundEmail})) {
+            await app.get(AdministratorService).create(ctx, {emailAddress:refundEmail,firstName:'Refund',lastName:key,
+                password:refundOperatorPassword(key),roleIds:[refundRole.id]});
+        }
+        contextsBySite.push({ctx, channel, warehouse, fixture});
     }
     const [a,b] = contextsBySite;
-    if (paymentWorkerEnabled()) await seedNativePaymentMethod(app,a.ctx);
-    await seedM1Delivery(app,a.ctx);
+    if (paymentWorkerActive()) await seedNativePaymentMethod(app,a.ctx,b?.channel.id);
+    const delivery=await seedM1Delivery(app,a.ctx);
+    if(b && !(await app.get(ShippingMethodService).findOne(b.ctx,delivery.id))) {
+        await app.get(ShippingMethodService).assignShippingMethodsToChannel(a.ctx,{shippingMethodIds:[delivery.id],channelId:b.channel.id});
+    }
     await seedM1Tax(app,a.ctx,tax.id);
-    for (const [site, name, slug, sku, price, openingStock] of [
-        [a,m1Catalog.name,m1Catalog.slug,m1Catalog.sku,m1Catalog.priceMinor,m1Catalog.openingStock],
-        [b,'Desk Rest','desk-rest','FIX-DESK',1800,12],
+    const facets = app.get(FacetService);
+    const facetValues = app.get(FacetValueService);
+    for (const [site, specifications] of [
+        [a,[['fixture-apparel-size','Size','m','M'],['fixture-apparel-fit','Fit','regular','Regular fit']]],
+        [b,[['fixture-desk-dimensions','Dimensions','280-x-80-mm','280 × 80 mm'],
+            ['fixture-desk-compatibility','Compatibility','compact-keyboard','Compact keyboards']]],
     ] as const) {
+        if(!site) continue;
+        const {name,slug,sku,priceMinor,openingStock}=site.fixture;
         const {product, variant} = await db.withTransaction(site.ctx, async tx => {
             const matches = await db.getRepository(tx, ProductVariant).find({where: {sku}});
-            const existing = await products.findOneBySlug(tx, slug);
+            const existing = await products.findOneBySlug(tx, slug, ['facetValues']);
             if (matches.length > 1 || (matches.length === 1 && matches[0].productId !== existing?.id)) {
                 throw new Error('Seed SKU conflicts with an existing catalogue record: ' + sku);
             }
             const product = existing ?? await products.create(tx, {
                 translations: [{languageCode:en,name,slug,description:'Synthetic local sample.'}],
             });
+            const values = new Set((existing?.facetValues??[]).map(value=>value.id));
+            const existingCount = values.size;
+            for (const [code,label,valueCode,valueName] of specifications) {
+                const facet = await facets.findByCode(tx,code,en) ?? await facets.create(tx,{
+                    code,isPrivate:false,translations:[{languageCode:en,name:label}],
+                });
+                const value = facet.values.find(item=>item.code===valueCode) ?? await facetValues.create(tx,facet,{
+                    code:valueCode,translations:[{languageCode:en,name:valueName}],
+                });
+                values.add(value.id);
+            }
+            if(values.size!==existingCount) await products.update(tx,{id:product.id,facetValueIds:[...values]});
             if (matches.length === 1) return {product, variant: matches[0]};
             const [variant] = await variants.create(tx, [{
-                productId:product.id,sku,price,taxCategoryId:tax.id,
+                productId:product.id,sku,price:priceMinor,taxCategoryId:tax.id,
                 translations:[{languageCode:en,name}],
                 stockLevels:[{stockLocationId:site.warehouse.id,stockOnHand:openingStock}],
             }]);
             return {product, variant};
         });
-        if (site === a) {
-            if (!await products.findOneBySlug(b.ctx,slug)) await products.assignProductsToChannel(await contexts.create({apiType: 'admin',channelOrToken:a.channel.token,user:await owner()}),
-                {productIds:[product.id],channelId:b.channel.id,priceFactor:1});
-            const other = await variants.findOne(b.ctx, variant.id);
-            if (other?.price !== 4100) await variants.update(b.ctx,[{id:variant.id,price:4100}]);
+        if (site === a && b && String((await products.findOneBySlug(b.ctx,slug))?.id)===String(product.id)) {
+            // The earlier browse-only B fixture advertised A's tee. Withdraw just that sales-channel assignment.
+            await products.removeProductsFromChannel(a.ctx,{productIds:[product.id],channelId:b.channel.id});
         }
         if (site === b) {
             await db.withTransaction(b.ctx, async tx => {

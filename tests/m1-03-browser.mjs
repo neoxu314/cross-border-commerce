@@ -50,7 +50,8 @@ try {
             headers:{origin:b},form:{action:'remove',line:'1'},maxRedirects:0,
         });
         assert.equal(forbidden.status(),403);
-        assert.equal((await page.goto(b+'/cart')).status(),404);
+        assert.equal((await page.goto(b+'/cart')).status(),200);
+        assert.ok(await page.getByText('Your cart is empty.',{exact:true}).isVisible());
         await page.goto(a+'/cart');
         assert.equal(await page.getByLabel('Quantity',{exact:true}).inputValue(),'2');
 
@@ -66,7 +67,7 @@ try {
             ' guest flow: native add, quantity, isolated contact, shipping and route persist after refresh; remove returns empty cart');
         await context.close();
     }
-    console.log('PASS browser-origin guard, B browse-only boundary, private response and mobile layout');
+    console.log('PASS browser-origin guard, B guest isolation, private response and mobile layout');
 } finally {
     await browser.close();
 }

@@ -1766,6 +1766,18 @@ export type LanguageCode =
   /** Zulu */
   | 'zu';
 
+export type LocalRefundLineInput = {
+  orderLineId: Scalars['ID']['input'];
+  quantity: Scalars['Int']['input'];
+};
+
+export type LocalRefundRequestState =
+  | 'FAILED'
+  | 'PENDING'
+  | 'REVIEW_REQUIRED'
+  | 'SETTLED'
+  | 'SUBMITTED';
+
 export type LogicalOperator =
   | 'AND'
   | 'OR';
@@ -2153,6 +2165,8 @@ export type Permission =
   | 'ReadTaxRate'
   /** Grants permission to read Zone */
   | 'ReadZone'
+  /** Create and view controlled local refund requests in assigned channels */
+  | 'RequestLocalRefund'
   /** SuperAdmin has unrestricted access to all operations */
   | 'SuperAdmin'
   /** Grants permission to update Administrator */
@@ -2595,6 +2609,24 @@ export type RemoveStockLocationsFromChannelInput = {
   channelId: Scalars['ID']['input'];
   stockLocationIds: Array<Scalars['ID']['input']>;
 };
+
+export type RequestLocalRefundInput = {
+  amountMinor: Scalars['Int']['input'];
+  clientRequestId: Scalars['String']['input'];
+  lines?: InputMaybe<Array<LocalRefundLineInput>>;
+  paymentId: Scalars['ID']['input'];
+  reason: Scalars['String']['input'];
+  shippingMinor?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type RequestLocalRefundStatus =
+  | 'CONFLICT'
+  | 'CREATED'
+  | 'DISABLED'
+  | 'EXCEEDS_REFUNDABLE'
+  | 'EXISTING'
+  | 'INVALID_REQUEST'
+  | 'NOT_AVAILABLE';
 
 export type RoleFilterParameter = {
   _and?: InputMaybe<Array<RoleFilterParameter>>;
@@ -3324,5 +3356,21 @@ export type M1CatalogueQueryVariables = Exact<{
 
 export type M1CatalogueQuery = { __typename?: 'Query', productVariants: { __typename?: 'ProductVariantList', totalItems: number, items: Array<{ __typename?: 'ProductVariant', id: string, sku: string, name: string, price: number, currencyCode: CurrencyCode, trackInventory: GlobalFlag, product: { __typename?: 'Product', id: string, slug: string }, stockLevels: Array<{ __typename?: 'StockLevel', id: string, stockOnHand: number, stockAllocated: number, stockLocation: { __typename?: 'StockLocation', id: string, name: string } }> }> } };
 
+export type LocalOrderRefundsQueryVariables = Exact<{
+  orderId: Scalars['ID']['input'];
+}>;
+
+
+export type LocalOrderRefundsQuery = { __typename?: 'Query', localOrderRefunds?: { __typename?: 'LocalOrderRefundSummary', enabled: boolean, orderId: string, orderCode: string, orderState: string, currency: CurrencyCode, shippingWithTaxMinor: number, lines: Array<{ __typename?: 'LocalRefundOrderLine', orderLineId: string, sku: string, name: string, unitPriceWithTaxMinor: number, placedQuantity: number, refundedQuantity: number, remainingQuantity: number }>, payments: Array<{ __typename?: 'LocalPaymentRefundSummary', paymentId: string, intentId: string, currency: CurrencyCode, capturedMinor: number, settledMinor: number, pendingMinor: number, refundableMinor: number, requests: Array<{ __typename?: 'LocalRefundRequestRecord', id: string, clientRequestId: string, operationKey: string, refundId: string, nativeState: string, state: LocalRefundRequestState, amountMinor: number, shippingMinor: number, reason: string, providerRefundId?: string | null, providerStatus?: string | null, failureReason?: string | null, createdAt: string, lines: Array<{ __typename?: 'LocalRefundLineItem', orderLineId: string, quantity: number }>, corrections: Array<{ __typename?: 'LocalRefundCorrectionRecord', id: string, providerRefundId: string, previousStatus: string, observedStatus: string, reason: string, detectedAt: string }> }> }> } | null };
+
+export type RequestLocalRefundMutationVariables = Exact<{
+  input: RequestLocalRefundInput;
+}>;
+
+
+export type RequestLocalRefundMutation = { __typename?: 'Mutation', requestLocalRefund: { __typename?: 'RequestLocalRefundResult', status: RequestLocalRefundStatus, message?: string | null, request?: { __typename?: 'LocalRefundRequestRecord', id: string, clientRequestId: string, operationKey: string, refundId: string, nativeState: string, state: LocalRefundRequestState, amountMinor: number, shippingMinor: number, reason: string, createdAt: string } | null, payment?: { __typename?: 'LocalPaymentRefundSummary', paymentId: string, capturedMinor: number, settledMinor: number, pendingMinor: number, refundableMinor: number } | null } };
+
 export const ReaderOrdersDocument = "query ReaderOrders {\n  orders(options: {take: 5}) {\n    totalItems\n    items {\n      id\n      state\n      totalWithTax\n      currencyCode\n    }\n  }\n}";
 export const M1CatalogueDocument = "query M1Catalogue($sku: String!) {\n  productVariants(options: {filter: {sku: {eq: $sku}}, take: 2}) {\n    totalItems\n    items {\n      id\n      sku\n      name\n      price\n      currencyCode\n      trackInventory\n      product {\n        id\n        slug\n      }\n      stockLevels {\n        id\n        stockLocation {\n          id\n          name\n        }\n        stockOnHand\n        stockAllocated\n      }\n    }\n  }\n}";
+export const LocalOrderRefundsDocument = "query LocalOrderRefunds($orderId: ID!) {\n  localOrderRefunds(orderId: $orderId) {\n    enabled\n    orderId\n    orderCode\n    orderState\n    currency\n    shippingWithTaxMinor\n    lines {\n      orderLineId\n      sku\n      name\n      unitPriceWithTaxMinor\n      placedQuantity\n      refundedQuantity\n      remainingQuantity\n    }\n    payments {\n      paymentId\n      intentId\n      currency\n      capturedMinor\n      settledMinor\n      pendingMinor\n      refundableMinor\n      requests {\n        id\n        clientRequestId\n        operationKey\n        refundId\n        nativeState\n        state\n        amountMinor\n        shippingMinor\n        reason\n        lines {\n          orderLineId\n          quantity\n        }\n        providerRefundId\n        providerStatus\n        failureReason\n        createdAt\n        corrections {\n          id\n          providerRefundId\n          previousStatus\n          observedStatus\n          reason\n          detectedAt\n        }\n      }\n    }\n  }\n}";
+export const RequestLocalRefundDocument = "mutation RequestLocalRefund($input: RequestLocalRefundInput!) {\n  requestLocalRefund(input: $input) {\n    status\n    message\n    request {\n      id\n      clientRequestId\n      operationKey\n      refundId\n      nativeState\n      state\n      amountMinor\n      shippingMinor\n      reason\n      createdAt\n    }\n    payment {\n      paymentId\n      capturedMinor\n      settledMinor\n      pendingMinor\n      refundableMinor\n    }\n  }\n}";

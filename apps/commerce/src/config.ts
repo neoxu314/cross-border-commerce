@@ -6,9 +6,11 @@ import {GuestCartPlugin} from './plugins/guest-cart/plugin';
 import {LocalQuotePlugin} from './plugins/local-quote/plugin';
 import {LocalInventoryPlugin,releaseExpiredInventory} from './plugins/local-inventory/plugin';
 import {LocalPaymentPlugin} from './plugins/local-payment/plugin';
-import {mockEnabled} from './plugins/local-payment/mock-intent';
-import {nativePaymentEligibility,nativePaymentHandler} from './plugins/local-payment/native-payment';
-import {paymentWorkerEnabled,reconcileLocalPayments} from './plugins/local-payment/payment-worker';
+import {controlledRefundProcess,nativePaymentEligibility,nativePaymentHandler} from './plugins/local-payment/native-payment';
+import {paymentWorkerActive,refundWorkerActive,validatePaymentEnvironment} from './plugins/local-payment/payment-runtime';
+import {reconcileLocalPayments} from './plugins/local-payment/payment-worker';
+import {requestLocalRefund} from './plugins/local-payment/refund-records';
+import {reconcileLocalRefunds} from './plugins/local-payment/refund-worker';
 import {readStripeWebhookBody,stripeWebhookPath} from './plugins/local-payment/stripe-webhook';
 import {inventoryAllocationStrategy,inventoryOrderProcess} from './plugins/local-inventory/inventory-order-process';
 import {FixtureTaxZone} from './plugins/local-quote/tax-zone';
@@ -16,7 +18,7 @@ import {deliveryChecker,LocalGuestOrders} from './plugins/guest-cart/cart-scope'
 import {OrderScopedGuestCheckout} from './plugins/guest-cart/guest-checkout';
 import {GuestOrderAccess} from './plugins/guest-cart/order-access';
 import path from 'node:path';
-import { defaultOrderProcess,DefaultJobQueuePlugin,DefaultSchedulerPlugin,DefaultSearchPlugin,VendureConfig } from '@vendure/core';
+import { defaultOrderProcess,defaultRefundProcess,DefaultJobQueuePlugin,DefaultSchedulerPlugin,DefaultSearchPlugin,VendureConfig } from '@vendure/core';
 
 export function secret(name: string): string {
     const value = process.env[name];
@@ -24,12 +26,7 @@ export function secret(name: string): string {
     return value;
 }
 
-if (process.env.APP_ENV !== 'local' || (process.env.PAYMENT_MODE !== 'off' && !mockEnabled()) ||
-    Object.keys(process.env).some(k => /^(STRIPE_|NEXT_PUBLIC_)/.test(k)) ||
-    (process.env.LOCAL_WEBHOOK_SECRET && (!mockEnabled() || !/^[a-f0-9]{64}$/.test(process.env.LOCAL_WEBHOOK_SECRET))) ||
-    (process.env.LOCAL_PAYMENT_WORKER && !paymentWorkerEnabled()) ||
-    !['db', '127.0.0.1'].includes(process.env.DB_HOST ?? '') ||
-    !/^commerce_p1(?:_[a-z0-9_]+)?$/.test(process.env.DB_NAME ?? '')) {
+if (!validatePaymentEnvironment()) {
     throw new Error('Invalid P1 environment');
 }
 process.env.VENDURE_DISABLE_TELEMETRY = 'true';
@@ -46,12 +43,16 @@ export const config: VendureConfig = {
             {route:'/'+stripeWebhookPath,handler:readStripeWebhookBody,beforeListen:true},
         ] },
     authOptions: { tokenMethod: 'bearer', superadminCredentials: { identifier: 'local-owner', password: secret('ADMIN_PASSWORD') },
-        requireVerification: true },
+        requireVerification: true, customPermissions: [requestLocalRefund] },
     dbConnectionOptions: { type: 'postgres', ...database, username: database.user,
         // Vendure's query error logger includes bound parameters, including serialized job contexts.
         logging:['warn','schema','migration'],
         synchronize: false, migrationsRun: false, migrations: [path.join(__dirname, 'migrations', '*.js')] },
-    paymentOptions: {paymentMethodHandlers:[nativePaymentHandler],paymentMethodEligibilityCheckers:[nativePaymentEligibility]},
+    paymentOptions: {
+        paymentMethodHandlers:[nativePaymentHandler],
+        paymentMethodEligibilityCheckers:[nativePaymentEligibility],
+        refundProcess:[controlledRefundProcess,defaultRefundProcess],
+    },
     orderOptions: {
         process:[inventoryOrderProcess,defaultOrderProcess],
         stockAllocationStrategy:inventoryAllocationStrategy,
@@ -59,7 +60,14 @@ export const config: VendureConfig = {
         activeOrderStrategy: new LocalGuestOrders(),
         guestCheckoutStrategy: new OrderScopedGuestCheckout(secret('GUEST_CONTACT_KEY')),
     },
-    schedulerOptions:{tasks:[releaseExpiredInventory,...(paymentWorkerEnabled()?[reconcileLocalPayments]:[])],runTasksInWorkerOnly:true},
+    schedulerOptions:{
+        tasks:[
+            releaseExpiredInventory,
+            ...(paymentWorkerActive()?[reconcileLocalPayments]:[]),
+            ...(refundWorkerActive()?[reconcileLocalRefunds]:[]),
+        ],
+        runTasksInWorkerOnly:true,
+    },
     taxOptions: {taxZoneStrategy:new FixtureTaxZone()},
     shippingOptions: {shippingEligibilityCheckers:[deliveryChecker]},
     customFields: {Order:[

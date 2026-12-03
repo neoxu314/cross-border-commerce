@@ -1,0 +1,13 @@
+services:
+  db:
+    environment: {POSTGRES_DB: commerce_p1_mock}
+  migrate:
+    environment: {PAYMENT_MODE: mock, DB_NAME: commerce_p1_mock, LOCAL_PAYMENT_WORKER: '1', LOCAL_REFUND_WORKER: '1'}
+  commerce:
+    environment: {PAYMENT_MODE: mock, DB_NAME: commerce_p1_mock, LOCAL_PAYMENT_WORKER: '1', LOCAL_REFUND_WORKER: '1'}
+  worker:
+    environment: {PAYMENT_MODE: mock, DB_NAME: commerce_p1_mock, LOCAL_PAYMENT_WORKER: '1', LOCAL_REFUND_WORKER: '1'}
+  storefront:
+    environment: {PAYMENT_MODE: mock}
+  dashboard:
+    environment: {PAYMENT_MODE: mock}

@@ -34,19 +34,22 @@
 
 ## 当前进度与付款方案
 
-本地商城已完成 M1-01 至 M1-11 的功能验收。M1-12 提供买家处理中／订单确认页和按渠道隔离的原生后台订单查看。付款及退款采用 Vendure 原生记录和 Stripe 官方 SDK；项目负责把每次操作绑定到买家确认的报价或客服批准的退款申请。真实 Stripe 沙盒连接排在 M1-14A，付款与退款实测排在 M1-15。
+在浏览器打开[项目进度页](docs/project-progress.html)，可逐阶段查看交付内容、实际进度及待办条件。
+
+M1-01 至 M1-14A 已由负责人验收。当前是 **M1-15**。无 Stripe 账户时，可在独立本地项目从店面提交付款、从 Dashboard 完成两次同额分退、退余款和另一单全退，并逐笔对账。真实 Stripe 托管付款、3DS 和外部退款记录仍待指定测试账户后验证。
 
 从根目录完成下方的宿主机依赖安装后，可运行 `node tests/stripe-plugin-compatibility.cjs` 复查社区插件 2.0.0。首次从 npm 获取校验过的发布包，Stripe 请求全程使用内存测试数据。输出的 `PASS` 是已具备的能力，`GAP` 是复现的项目需求差异。[验证记录](docs/evidence/payment-architecture.md) · [实时签收表](ROADMAP.md)
 
 ## 验收和开发检查
 
-当前交付验收见 [M1-12 订单确认操作卡](docs/M1-12.md) 与 [脱敏测试证据](docs/evidence/m1-12.txt)。从已构建镜像的项目根目录运行：
+M1-15 的启动步骤与验收矩阵见[操作卡](docs/M1-15.md)和[脱敏记录](docs/evidence/m1-15.txt)。在已构建当前版本镜像的项目根目录运行：
 
 ```sh
-python3 -u tests/m1-12-order-result.py
+export PATH="$PWD/.local/tools/node_modules/.bin:$PATH"
+python3 -u tests/m1-14a-stripe-sdk.py --m1-15
 ```
 
-脚本在独立 Compose 项目中模拟付款，结束后清理该次测试的容器和数据卷。成功标志为 `PASS M1-12 browser verification completed and temporary services were cleaned up`。
+单独复核已签收的 M1-14A SDK 接线可运行同一命令并省略 `--m1-15`。[原验收记录](docs/M1-14A.md)
 
 首次准备宿主机开发和检查时运行：
 

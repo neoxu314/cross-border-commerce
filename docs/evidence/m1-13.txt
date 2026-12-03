@@ -1,0 +1,33 @@
+M1-13 | 2026-12-02 | T-24 · R-06 · AT-06 and AT-27, controlled refund requests and native Pending reservation
+Locked runtime: Vendure 3.8.2, Node 24.22.3, PostgreSQL 18.7, Docker Compose 5.7.0, Chrome.
+Synthetic USD settlement and refund request verification on an isolated PostgreSQL database, native Vendure Worker and Dashboard.
+Refund execution and settlement remain deferred to M1-14 (mock) and M1-14A/M1-15 (Stripe Sandbox).
+
+Command: python3 -u tests/m1-13-refund-request.py
+PASS unauthorized callers, cross-channel operators, and native GraphQL payment/refund bypasses rejected
+PASS single-counted Pending reservation, idempotency, conflict, distinct equal-amount refunds, and over-refund rejection
+PASS PostgreSQL payment row lock enforces concurrency capacity and single-request idempotency
+PASS full line+shipping refund request leaves stock levels and stock movements untouched
+PASS direct OrderService refund/settle/transition bypasses are blocked by handler and RefundProcess
+PASS buyer settled order HZJH7EX2DTSLPJDF for Dashboard refund acceptance
+PASS reader-a cannot see Controlled local refunds block or native refund entry
+PASS refund-b cannot view Channel A order
+PASS refund-a submitted two distinct $5.00 Pending refunds, blocked $31.00 over-refund, and reloaded cleanly
+PASS M1-13 refund request verification completed and temporary services were cleaned up
+
+Unit & Contract Checks
+PASS npm run lint (eslint + storefront import boundary check)
+PASS npm run typecheck (apps/commerce + apps/storefront)
+PASS npm run build (commerce + storefront) and npm run build:dashboard (1 Dashboard extension bundled)
+PASS npm test: 24/24 passed (0 failed, 0 skipped), including 5 new tests in tests/local-refund.test.cjs
+PASS npm run codegen:check (shop and admin GraphQL schemas and generated contracts verified)
+
+Regressions
+PASS npm run test:access (regular PAYMENT_MODE=off stack, including refund-a/b disabled & reader-a FORBIDDEN & blocked Admin mutations)
+PASS npm run test:foundation (AT-12 cold boot, legacy upgrade from M1-06 to 10 migrations, lock contention, seed idempotency, Worker restart)
+PASS python3 -u tests/m1-07-payment.py
+PASS python3 -u tests/m1-10-worker.py
+PASS python3 -u tests/m1-11-order-summary.py
+PASS python3 -u tests/m1-12-order-result.py
+
+Pending later cards: mock refund execution/reconciliation (M1-14), Stripe SDK integration (M1-14A), and actual USD Stripe Sandbox testing (M1-15). No failed checks remained in M1-13.

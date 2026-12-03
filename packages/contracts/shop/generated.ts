@@ -1392,6 +1392,8 @@ export type Permission =
   | 'ReadTaxRate'
   /** Grants permission to read Zone */
   | 'ReadZone'
+  /** Create and view controlled local refund requests in assigned channels */
+  | 'RequestLocalRefund'
   /** SuperAdmin has unrestricted access to all operations */
   | 'SuperAdmin'
   /** Grants permission to update Administrator */
@@ -1628,7 +1630,7 @@ export type ProductDetailQueryVariables = Exact<{
 }>;
 
 
-export type ProductDetailQuery = { __typename?: 'Query', activeChannel: { __typename?: 'Channel', code: string, defaultLanguageCode: LanguageCode, defaultCurrencyCode: CurrencyCode }, product?: { __typename?: 'Product', slug: string, name: string, description: string, variants: Array<{ __typename?: 'ProductVariant', id: string, sku: string, name: string, priceWithTax: number, currencyCode: CurrencyCode, stockLevel: string }> } | null };
+export type ProductDetailQuery = { __typename?: 'Query', activeChannel: { __typename?: 'Channel', code: string, defaultLanguageCode: LanguageCode, defaultCurrencyCode: CurrencyCode }, product?: { __typename?: 'Product', slug: string, name: string, description: string, facetValues: Array<{ __typename?: 'FacetValue', code: string, name: string, facet: { __typename?: 'Facet', code: string, name: string } }>, variants: Array<{ __typename?: 'ProductVariant', id: string, sku: string, name: string, priceWithTax: number, currencyCode: CurrencyCode, stockLevel: string }> } | null };
 
 export type GuestCartQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -1760,7 +1762,7 @@ export type OrderSummaryQuery = { __typename?: 'Query', orderByCode?: { __typena
 export const CatalogDocument = "query Catalog {\n  activeChannel {\n    code\n    defaultLanguageCode\n    defaultCurrencyCode\n    availableLanguageCodes\n    availableCurrencyCodes\n  }\n  products(options: {take: 20, sort: {id: ASC}}) {\n    items {\n      slug\n      name\n      variants {\n        id\n        sku\n        name\n        priceWithTax\n        currencyCode\n        stockLevel\n      }\n    }\n  }\n}";
 export const GuestSessionDocument = "query GuestSession {\n  activeOrder {\n    id\n  }\n}";
 export const MarketPreviewDocument = "query MarketPreview($market: String!, $currency: String!) {\n  marketPreview(market: $market, currency: $currency) {\n    policyVersion\n    market\n    mode\n    quoteAllowed\n    sandboxEligible\n    paymentEnabled\n    reason\n  }\n}";
-export const ProductDetailDocument = "query ProductDetail($slug: String!) {\n  activeChannel {\n    code\n    defaultLanguageCode\n    defaultCurrencyCode\n  }\n  product(slug: $slug) {\n    slug\n    name\n    description\n    variants {\n      id\n      sku\n      name\n      priceWithTax\n      currencyCode\n      stockLevel\n    }\n  }\n}";
+export const ProductDetailDocument = "query ProductDetail($slug: String!) {\n  activeChannel {\n    code\n    defaultLanguageCode\n    defaultCurrencyCode\n  }\n  product(slug: $slug) {\n    slug\n    name\n    description\n    facetValues {\n      code\n      name\n      facet {\n        code\n        name\n      }\n    }\n    variants {\n      id\n      sku\n      name\n      priceWithTax\n      currencyCode\n      stockLevel\n    }\n  }\n}";
 export const GuestCartDocument = "query GuestCart {\n  guestContactSaved\n  activeOrder {\n    id\n    totalQuantity\n    subTotal\n    currencyCode\n    lines {\n      id\n      quantity\n      linePrice\n      productVariant {\n        name\n        sku\n      }\n    }\n    shippingAddress {\n      fullName\n      streetLine1\n      city\n      province\n      postalCode\n      countryCode\n    }\n    shippingLines {\n      shippingMethod {\n        id\n        name\n      }\n    }\n  }\n  eligibleShippingMethods {\n    id\n    name\n  }\n}";
 export const CartAddDocument = "mutation CartAdd($variant: ID!, $quantity: Int!) {\n  addItemToOrder(productVariantId: $variant, quantity: $quantity) {\n    __typename\n    ... on ErrorResult {\n      errorCode\n    }\n  }\n}";
 export const CartQuantityDocument = "mutation CartQuantity($line: ID!, $quantity: Int!) {\n  adjustOrderLine(orderLineId: $line, quantity: $quantity) {\n    __typename\n    ... on ErrorResult {\n      errorCode\n    }\n  }\n}";

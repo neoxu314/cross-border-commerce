@@ -1,0 +1,40 @@
+2026-12-02 | M1-15 | local rehearsal | T-23, T-24
+Owner accepted M1-14A. No Stripe account supplied. No external Stripe payment, refund, hosted authentication or CLI delivery was performed.
+Workspace: codex/payment-architecture-alignment, HEAD 6971d6f plus uncommitted handoff and M1-15 work.
+Runtime: Node 24.22.3, Vendure 3.8.2, stripe-node 23.2.0 (2026-11-18.endive), Stripe.js loader 10.4.0, PostgreSQL 18.7, local Docker Compose and Chrome.
+
+Handoff recheck
+  python3 -u tests/m1-14a-stripe-sdk.py
+  PASS original SDK suite: account mismatch, manual USD request parameters, 3DS rounds, timeout-after-commit capture and refunds, decline and release, signed notification, storefront result and secret scan.
+
+M1-15 rehearsal
+  python3 -u tests/m1-14a-stripe-sdk.py --m1-15
+  New PostgreSQL volume, actual Commerce, Worker, storefront and Dashboard; Stripe HTTP, hosted UI and signed event sender simulated.
+  Normal guest: USD 40.56 on buyer result, Vendure and provider; isolated shopper receives 404.
+  Registered-email guest: unchanged account and address, extra authentication followed by a second confirmation.
+  Partial refunds from Dashboard: 500 + 500 + 3056 USD cents, three distinct provider IDs, remaining zero.
+  Other order: 4056-cent full refund, fourth independent provider ID, remaining zero.
+  Decline: provider received 0; canceled intent, no native payment, inventory released.
+  Read-only reconciliation joins attempt, native payment, native refund, provider objects and eight processed signed notifications.
+  PASS swapped order IDs rejected; missing signature (400) and wrong method/path (404) rejected.
+  Synthetic IDs and events only; provider IDs in output are suffixes. Temporary project removed.
+
+Additional local checks
+  npm run lint; npm run build; npm run typecheck; npm test; npm run codegen:check
+  PASS, 27 tests, zero skips. Built Commerce (including Dashboard) and storefront images.
+  npm run test:foundation
+  PASS AT-12: fresh stack, upgrade and rollback gate, migration concurrency, idempotent seed, Worker restart and persistence.
+  python3 -u tests/m1-03-backend.py
+  PASS after updating the older ownership query to request the allowed order summary field code. Requesting the private id field failed validation before the ownership check. The application access rule was preserved.
+  python3 -u tests/m1-03-backend.py tests/m1-04-backend.cjs
+  PASS verified USD 40.56/75.12, unknown tax and browse-only market blocks, amount-source recovery and overflow.
+  python3 -u tests/m1-06-inventory.py
+  PASS two buyers of the last unit, one allocation, cancel/release concurrency and recovery after Worker restart.
+
+  python3 -u tests/m1-07-payment.py
+  PASS manual authorization, concurrent BEGIN, re-confirmation, restart recovery, mismatched currency and native payment guards.
+  npm run test:access; npm run scan
+  PASS daily payment-off boundary, channel and refund permissions, and configured-secret scan of artifacts, runtime logs and diff.
+
+Outstanding for M1 sign-off
+  Authorized Stripe Sandbox and its matching CLI signing secret, two real test charges including a hosted 3DS challenge, a declined card, four real test refunds, account-side and storefront evidence, and owner acceptance.

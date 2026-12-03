@@ -1,13 +1,16 @@
 import {Injectable,type INestApplicationContext} from '@nestjs/common';
-import {LanguageCode,Order,OrderService,Payment,PaymentMethod,PaymentMethodEligibilityChecker,
-    PaymentMethodHandler,PaymentMethodService,TransactionalConnection,type ID,type RequestContext} from '@vendure/core';
+import {defaultRefundProcess,LanguageCode,Order,OrderService,Payment,PaymentMethod,PaymentMethodEligibilityChecker,
+    PaymentMethodHandler,PaymentMethodService,Refund,TransactionalConnection,type ID,
+    type RequestContext} from '@vendure/core';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {projectPaymentOrder} from '../local-inventory/inventory-order-process';
-import {mockAccount,mockEnabled} from './mock-intent';
 import type {LocalPaymentAttempt} from './payment-records';
+import {activePaymentAccount,paymentEnabled} from './payment-runtime';
+import type {LocalRefundLine,LocalRefundRequest} from './refund-records';
 
 const methodCode='local-controlled-card';
 const closed='Native payment projection requires a verified local payment fact';
+const refundClosed='Refunds require their controlled operation';
 type Authority={
     action:'authorize'|'settle'|'cancel';
     orderId:ID;
@@ -16,15 +19,47 @@ type Authority={
     currency:LocalPaymentAttempt['currency'];
     channel:string;
     paymentId:ID|null;
+}|{
+    action:'refund';
+    orderId:ID;
+    paymentId:ID;
+    intentId:string;
+    amountMinor:number;
+    currency:'USD';
+    channel:string;
+    requestId:string;
+    operationKey:string;
+    reason:string;
+}|{
+    action:'refund_settle'|'refund_fail';
+    orderId:ID;
+    paymentId:ID;
+    refundId:ID;
+    amountMinor:number;
+    currency:'USD';
+    channel:string;
+    requestId:string;
+    providerRefundId:string;
 };
 const projection=new AsyncLocalStorage<Authority>();
 
-function authorized(ctx:RequestContext,order:Order,action:Authority['action'],method:PaymentMethod,
-    payment?:Payment) {
+function authorized(
+    ctx:RequestContext,
+    order:Order,
+    action:'authorize'|'settle'|'cancel'|'refund',
+    method:PaymentMethod,
+    payment?:Payment,
+) {
     const fact=projection.getStore();
-    if(!mockEnabled() || !fact || fact.action!==action || method.code!==methodCode ||
+    if(!paymentEnabled() || !fact || fact.action==='refund_settle' || fact.action==='refund_fail' ||
+        fact.action!==action || method.code!==methodCode ||
         String(order.id)!==String(fact.orderId) || order.currencyCode!==fact.currency ||
         ctx.channel.code!==fact.channel) return;
+    if(fact.action==='refund') {
+        if(!payment || String(payment.id)!==String(fact.paymentId) || payment.method!==methodCode ||
+            payment.state!=='Settled' || payment.transactionId!==fact.intentId) return;
+        return fact;
+    }
     if(payment && (String(payment.id)!==String(fact.paymentId) || payment.method!==methodCode ||
         payment.transactionId!==fact.intentId || payment.amount!==fact.amountMinor)) return;
     return fact;
@@ -54,14 +89,51 @@ export const nativePaymentHandler=new PaymentMethodHandler({
         if(!authorized(ctx,order,'cancel',method,payment)) throw Error(closed);
         return {success:true};
     },
-    createRefund() {
-        throw Error('Refunds require their controlled operation');
+    createRefund(ctx,input,amount,order,payment,_args,method) {
+        const fact=authorized(ctx,order,'refund',method,payment);
+        if(!fact || fact.action!=='refund' || amount!==fact.amountMinor || input.reason!==fact.reason) {
+            throw Error(refundClosed);
+        }
+        return {
+            state:'Pending',
+            metadata:{localRefundRequestId:fact.requestId,operationKey:fact.operationKey},
+        };
     },
 });
 
-export async function seedNativePaymentMethod(app:INestApplicationContext,ctx:RequestContext) {
-    if(!mockEnabled()) return;
+export const controlledRefundProcess:typeof defaultRefundProcess={
+    transitions:{
+        Pending:{to:['Pending','Settled','Failed']},
+        Settled:{to:[]},
+        Failed:{to:[]},
+    },
+    onTransitionStart(fromState,toState,{ctx,order,refund}) {
+        const fact=projection.getStore();
+        if(fromState==='Pending' && toState==='Pending' && fact?.action==='refund' && paymentEnabled() &&
+            ctx.channel.code===fact.channel && String(order.id)===String(fact.orderId) &&
+            String(refund.payment?.id ?? refund.paymentId)===String(fact.paymentId) &&
+            refund.method===methodCode && refund.total===fact.amountMinor &&
+            refund.metadata?.localRefundRequestId===fact.requestId) {
+            return true;
+        }
+        const expectedAction=toState==='Settled'?'refund_settle':toState==='Failed'?'refund_fail':null;
+        if(fromState==='Pending' && expectedAction && fact?.action===expectedAction && paymentEnabled() &&
+            ctx.channel.code===fact.channel && String(order.id)===String(fact.orderId) &&
+            String(refund.id)===String(fact.refundId) &&
+            String(refund.payment?.id ?? refund.paymentId)===String(fact.paymentId) &&
+            refund.method===methodCode && refund.total===fact.amountMinor &&
+            refund.transactionId===fact.providerRefundId &&
+            refund.metadata?.localRefundRequestId===fact.requestId) {
+            return true;
+        }
+        return 'This refund transition requires a controlled refund operation.';
+    },
+};
+
+export async function seedNativePaymentMethod(app:INestApplicationContext,ctx:RequestContext,additionalChannelId?:ID) {
+    if(!paymentEnabled()) return;
     const repository=app.get(TransactionalConnection).getRepository(ctx,PaymentMethod);
+    const service=app.get(PaymentMethodService);
     const methods=await repository.find({where:{code:methodCode},relations:{channels:true}});
     if(methods.length) {
         const [method]=methods;
@@ -69,12 +141,14 @@ export async function seedNativePaymentMethod(app:INestApplicationContext,ctx:Re
             method.checker?.code!==methodCode || !method.channels.some(channel=>channel.id===ctx.channelId)) {
             throw Error('Conflicting local payment method');
         }
-        return;
     }
-    await app.get(PaymentMethodService).create(ctx,{
+    const method=methods[0]??await service.create(ctx,{
         code:methodCode,enabled:true,handler:{code:methodCode,arguments:[]},checker:{code:methodCode,arguments:[]},
         translations:[{languageCode:LanguageCode.en,name:'Controlled local card',description:'Local payment reconciliation'}],
     });
+    if(additionalChannelId!=null && !method.channels?.some(channel=>String(channel.id)===String(additionalChannelId))) {
+        await service.assignPaymentMethodsToChannel(ctx,{paymentMethodIds:[method.id],channelId:additionalChannelId});
+    }
 }
 
 @Injectable()
@@ -134,15 +208,109 @@ export class NativePaymentProjection {
         return changed;
     }
 
-    private scope(ctx:RequestContext,attempt:LocalPaymentAttempt,action:Authority['action']):Authority {
-        const {account,environment,orderId,intentId,amountMinor,currency,channel,paymentId}=attempt;
-        if(!mockEnabled() || account!==mockAccount || environment!=='local' || currency!=='USD' || !intentId ||
-            channel!==ctx.channel.code || !Number.isSafeInteger(amountMinor) || amountMinor<=0) throw Error(closed);
-        if(action==='settle' && paymentId==null) throw Error(closed);
-        return {action,orderId,intentId,amountMinor,currency,channel,paymentId:paymentId??null};
+    async createPendingRefund(ctx:RequestContext,params:{
+        orderId:ID;
+        paymentId:ID;
+        intentId:string;
+        amountMinor:number;
+        currency:'USD';
+        channel:string;
+        requestId:string;
+        operationKey:string;
+        reason:string;
+        shippingMinor:number;
+        lines:ReadonlyArray<LocalRefundLine>;
+    }):Promise<Refund> {
+        if(!paymentEnabled() || params.currency!=='USD' || !params.intentId ||
+            params.channel!==ctx.channel.code || !Number.isSafeInteger(params.amountMinor) ||
+            params.amountMinor<=0 || !Number.isSafeInteger(params.shippingMinor) ||
+            params.shippingMinor<0 || !params.reason) {
+            throw Error(refundClosed);
+        }
+        const fact:Authority={
+            action:'refund',
+            orderId:params.orderId,
+            paymentId:params.paymentId,
+            intentId:params.intentId,
+            amountMinor:params.amountMinor,
+            currency:'USD',
+            channel:params.channel,
+            requestId:params.requestId,
+            operationKey:params.operationKey,
+            reason:params.reason,
+        };
+        const created=await projection.run(fact,()=>this.orders.refundOrder(ctx,{
+            paymentId:params.paymentId,
+            amount:params.amountMinor,
+            reason:params.reason,
+            lines:params.lines.map(line=>({orderLineId:line.orderLineId,quantity:line.quantity})),
+            shipping:params.shippingMinor,
+            adjustment:0,
+        }));
+        if(!(created instanceof Refund)) {
+            const message=typeof created==='object' && created && 'message' in created ?
+                String(created.message) : 'Native refund creation failed';
+            throw Error(message);
+        }
+        if(created.state!=='Pending' || created.total!==params.amountMinor ||
+            String(created.payment?.id ?? created.paymentId)!==String(params.paymentId)) {
+            throw Error('Native pending refund verification failed');
+        }
+        return created;
     }
 
-    private async findPayment(ctx:RequestContext,attempt:LocalPaymentAttempt,fact:Authority) {
+    async settleRefund(ctx:RequestContext,request:LocalRefundRequest,providerRefundId:string):Promise<Refund> {
+        return this.transitionRefund(ctx,request,providerRefundId,'Settled');
+    }
+
+    async failRefund(ctx:RequestContext,request:LocalRefundRequest,providerRefundId:string):Promise<Refund> {
+        return this.transitionRefund(ctx,request,providerRefundId,'Failed');
+    }
+
+    private async transitionRefund(
+        ctx:RequestContext,
+        request:LocalRefundRequest,
+        providerRefundId:string,
+        targetState:'Settled'|'Failed',
+    ):Promise<Refund> {
+        if(!paymentEnabled() || request.environment!=='local' || request.account!==activePaymentAccount() ||
+            request.currency!=='USD' || request.channel!==ctx.channel.code || !providerRefundId ||
+            !Number.isSafeInteger(request.amountMinor) || request.amountMinor<=0) {
+            throw Error(refundClosed);
+        }
+        const fact:Authority={
+            action:targetState==='Settled'?'refund_settle':'refund_fail',
+            orderId:request.orderId,
+            paymentId:request.paymentId,
+            refundId:request.refundId,
+            amountMinor:request.amountMinor,
+            currency:'USD',
+            channel:request.channel,
+            requestId:request.id,
+            providerRefundId,
+        };
+        const updated=await projection.run(fact,()=>this.orders.transitionRefundToState(
+            ctx,request.refundId,targetState,providerRefundId,
+        ));
+        if(!(updated instanceof Refund) || updated.state!==targetState || updated.transactionId!==providerRefundId) {
+            throw Error('Native refund transition failed');
+        }
+        return updated;
+    }
+
+    private scope(ctx:RequestContext,attempt:LocalPaymentAttempt,action:'authorize'|'settle'|'cancel') {
+        const {account,environment,orderId,intentId,amountMinor,currency,channel,paymentId}=attempt;
+        if(!paymentEnabled() || account!==activePaymentAccount() || environment!=='local' || currency!=='USD' || !intentId ||
+            channel!==ctx.channel.code || !Number.isSafeInteger(amountMinor) || amountMinor<=0) throw Error(closed);
+        if(action==='settle' && paymentId==null) throw Error(closed);
+        return {action,orderId,intentId,amountMinor,currency,channel,paymentId:paymentId??null} as const;
+    }
+
+    private async findPayment(
+        ctx:RequestContext,
+        attempt:LocalPaymentAttempt,
+        fact:Extract<Authority,{action:'authorize'|'settle'|'cancel'}>,
+    ) {
         const payments=await this.orders.getOrderPayments(ctx,attempt.orderId);
         const matches=payments.filter(payment=>payment.transactionId===fact.intentId);
         const [match]=matches;

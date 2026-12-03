@@ -57,14 +57,15 @@ export function localShopRules(ctx:ValidationContext) {
 }
 
 const nativeAdminPayment=new Set([
-    'addManualPaymentToOrder','settlePayment','cancelPayment','refundOrder','settleRefund',
+    'addManualPaymentToOrder','settlePayment','cancelPayment','transitionPaymentToState','refundOrder','settleRefund','modifyOrder',
 ]);
 const mockOrderWrites=new Set(['cancelOrder','addFulfillmentToOrder']);
 
 export function localAdminPaymentRules(ctx:ValidationContext) {
     return {Field(node:FieldNode) {
         const name=node.name.value;
-        const blocked=nativeAdminPayment.has(name) || (process.env.PAYMENT_MODE==='mock' && mockOrderWrites.has(name));
+        const blocked=nativeAdminPayment.has(name) ||
+            ((process.env.PAYMENT_MODE==='mock' || process.env.PAYMENT_MODE==='sandbox') && mockOrderWrites.has(name));
         if(ctx.getParentType()?.name==='Mutation' && blocked) {
             ctx.reportError(new GraphQLError('Native payment writes are closed in this environment.'));
         }

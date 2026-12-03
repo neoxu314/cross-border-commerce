@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata() {
     const site = await currentSite();
-    return {title:'Collection | '+site.brand};
+    return {title:site.catalogTitle+' | '+site.brand,description:site.description};
 }
 
 export default async function CataloguePage() {
@@ -17,7 +17,7 @@ export default async function CataloguePage() {
     return <main className={site.template}>
         <StoreHeader site={site}/>
         <section className="catalog-page">
-            <h1>Collection</h1>
+            <h1>{site.catalogTitle}</h1>
             <ProductList site={site} products={data.products.items}/>
         </section>
     </main>;

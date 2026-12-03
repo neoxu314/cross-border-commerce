@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>跨境独立站 · 项目进度</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper:#f5f3ee; --surface:#fff; --ink:#182726; --muted:#4e605d;
+      --line:#dce4df; --dark:#133b37; --hero-text:#f5faf8; --hero-muted:#d1e4dd;
+      --green:#176148; --green-tint:#e1f3e9; --blue:#264e77; --blue-tint:#e8eff8;
+      --amber:#744217; --amber-tint:#faedd8; --violet:#5b4d75; --violet-tint:#eee9f4;
+    }
+    *, *::before, *::after { box-sizing:border-box; }
+    html { scroll-padding-top:1rem; }
+    body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.62 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+    a { color:var(--green); text-underline-offset:.22em; }
+    button { font:inherit; }
+    :focus-visible { outline:3px solid #377aa2; outline-offset:4px; }
+    h1,h2,h3,p,ul,ol { margin:0; }
+    h2 { font-size:1.38rem; line-height:1.35; }
+    h3 { font-size:1.05rem; line-height:1.45; }
+    .wrap { max-width:1180px; margin:auto; padding-inline:clamp(16px,4vw,52px); }
+    .hero { background:var(--dark); color:var(--hero-text); padding-block:30px clamp(34px,6vw,60px); }
+    .hero .meta { color:var(--hero-muted); font-size:.88rem; }
+    .hero h1 { margin:.55rem 0; line-height:1.14; font-size:clamp(2rem,5vw,3.25rem); letter-spacing:-.035em; }
+    .hero p { color:var(--hero-muted); max-width:56ch; }
+    .quick { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; margin-top:24px; border:1px solid #54726d; border-radius:12px; overflow:hidden; background:#54726d; }
+    .quick a { display:block; color:var(--hero-text); background:#214945; padding:12px 16px; text-decoration:none; }
+    .quick a:hover { background:#2a5651; }
+    .quick a:focus-visible { outline:3px solid #d2e5ed; outline-offset:-4px; }
+    .quick span { display:block; color:var(--hero-muted); font-size:.85rem; }
+    .layout { display:grid; grid-template-columns:216px minmax(0,1fr); gap:clamp(24px,5vw,64px); padding-block:34px 56px; align-items:start; }
+    .contents { position:sticky; top:20px; }
+    .contents h2 { font-size:.95rem; }
+    .contents ul { list-style:none; padding:8px 0; margin:0; }
+    .contents a { display:block; padding:7px 0; color:var(--ink); text-decoration:none; }
+    .contents a:hover { text-decoration:underline; text-underline-offset:.2em; }
+    .contents p { margin-top:12px; font-size:.88rem; }
+    .row-header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:1.1rem; }
+    .row-header button { border:1px solid #a8b8af; color:var(--dark); background:var(--surface); border-radius:8px; padding:7px 12px; cursor:pointer; }
+    .row-header button:hover { background:var(--green-tint); }
+    .roadmap { list-style:none; margin:0; padding:0 0 0 24px; position:relative; }
+    .roadmap::before { content:""; position:absolute; inset:14px auto 32px 6px; width:2px; background:#c1cec6; }
+    .roadmap > li { position:relative; margin-bottom:14px; min-width:0; }
+    .roadmap > li::before { content:""; position:absolute; left:-24px; top:24px; width:14px; height:14px; border:2px solid #79938a; border-radius:50%; background:var(--paper); }
+    .roadmap > li[data-state="accepted"]::before { background:#1c7556; border-color:#1c7556; }
+    .roadmap > li[data-state="local"]::before { background:#2a5b87; border-color:#2a5b87; }
+    details.stage { border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+    summary { cursor:pointer; }
+    summary:hover .heading-text { color:var(--green); }
+    .stage > summary { padding:16px clamp(12px,3vw,22px); }
+    .stage > summary .heading-text { display:inline; font-weight:700; font-size:1.16rem; vertical-align:middle; }
+    .stage > summary .intro { display:block; color:var(--muted); margin-top:.42rem; }
+    .number { margin-right:.4em; color:var(--muted); font-size:.85rem; font-weight:500; }
+    .status { display:inline-block; border-radius:100px; padding:2px 9px; margin:2px 0 2px .4em; vertical-align:middle; background:#eef1ef; color:#46534e; font-size:.8rem; font-weight:650; white-space:nowrap; }
+    .status.accepted { background:var(--green-tint); color:var(--green); }
+    .status.local { background:var(--blue-tint); color:var(--blue); }
+    .status.wait { background:var(--amber-tint); color:var(--amber); }
+    .status.option { background:var(--violet-tint); color:var(--violet); }
+    .stage-body { padding:0 clamp(12px,3vw,22px) 18px; }
+    .stage-body > :first-child { padding-top:12px; border-top:1px solid var(--line); }
+    .stage-body > * + * { margin-top:12px; }
+    .tasks { padding:0; list-style:none; }
+    .tasks li { padding:12px 0; border-bottom:1px solid var(--line); }
+    .tasks li:last-child { border-bottom:0; padding-bottom:0; }
+    .tasks li p { margin-top:.28rem; }
+    .tasks .refs { color:var(--muted); font-size:.86rem; }
+    .history { border:1px solid var(--line); padding:10px 14px; border-radius:8px; }
+    .history ul { list-style:none; padding:0; margin:.5rem 0 0; }
+    .history li { padding:.32rem 0; }
+    .history a { display:inline-block; min-width:5.4rem; font-variant-numeric:tabular-nums; }
+    .next-note { border-inline-start:3px solid #377aa2; background:#edf3f8; padding:9px 12px; color:#274766; border-radius:0 6px 6px 0; }
+    .sources { color:var(--muted); font-size:.87rem; }
+    @media (max-width:780px) {
+      .layout { grid-template-columns:minmax(0,1fr); gap:24px; }
+      .contents { position:static; }
+      .contents ul { display:flex; flex-wrap:wrap; gap:0 15px; padding:3px 0; }
+      .contents p { margin-top:5px; }
+    }
+    @media (max-width:520px) {
+      .quick { grid-template-columns:1fr; }
+      .quick a { padding:9px 12px; }
+      .roadmap { padding-left:18px; }
+      .roadmap::before { left:4px; }
+      .roadmap > li::before { left:-18px; width:10px; height:10px; top:25px; }
+      .stage > summary .heading-text { font-size:1.03rem; }
+      .status { margin-left:.15em; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="meta"><time datetime="2026-12-03">2026-12-03</time> · 路线图 v1.6 待负责人确认</p>
+      <h1>跨境独立站项目进度</h1>
+      <p>从在电脑上验证下单，到开第二家店，再到面向真实顾客小范围试卖。展开阶段，查看每一步做到哪儿、怎样算完成。</p>
+      <div class="quick">
+        <a href="#foundation"><span>已经签收</span>本地交易核心（至 M1-14A）</a>
+        <a href="#recovery"><span>本地补卡已签收</span>付款与退款恢复已补齐</a>
+        <a href="#two-stores"><span>T-25 已签收</span>双站付款、查单和退款</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrap layout">
+    <aside class="contents">
+      <nav aria-labelledby="contents-title">
+        <h2 id="contents-title">按阶段查看</h2>
+        <ul>
+          <li><a href="#foundation">项目基础</a></li>
+          <li><a href="#payments">M1 交易验收</a></li>
+          <li><a href="#two-stores">双站共用</a></li>
+          <li><a href="#first-live">首站试卖</a></li>
+          <li><a href="#agent-ops">AI 运营</a></li>
+          <li><a href="#backlog">远期功能</a></li>
+        </ul>
+      </nav>
+      <p><a href="../ROADMAP.md">正式路线图及签收记录</a></p>
+    </aside>
+
+    <main id="main">
+      <div class="row-header">
+        <h2>开发路线与交付进度</h2>
+        <button type="button" id="toggle-stages" hidden>展开全部阶段</button>
+      </div>
+      <ol class="roadmap">
+        <li data-state="accepted">
+          <details class="stage" id="foundation">
+            <summary>
+              <span class="heading-text"><span class="number">P0／P1</span>确认做什么，让店面在电脑上跑起来</span>
+              <span class="status accepted">已签收</span>
+              <span class="intro">两家样板店已有本地地址，也有存商品和订单的后台。</span>
+            </summary>
+            <div class="stage-body">
+              <ul class="tasks">
+                <li><h3>项目边界和验收办法 <span class="status accepted">已签收</span></h3><p>确定这是给自己经营的多家独立站共用的系统。原 P0 文档已签收，本页采用的 v1.6 后续计划仍待确认。</p><p class="refs">T-00 · <a href="../PRD.md">产品需求</a></p></li>
+                <li><h3>本地店面、数据库和管理后台 <span class="status accepted">已签收</span></h3><p>同一个系统能打开 A、B 两个本地店面，显示各自的商品和价格。数据库可从空盘搭建，升级后保留数据。两个测试市场可分别设置是否允许付款。</p><p class="refs">T-11／T-12／T-13 · <a href="P1.md">本地验收操作</a></p></li>
+              </ul>
+            </div>
+          </details>
+        </li>
+
+        <li data-state="accepted">
+          <details class="stage" id="payments" open>
+            <summary>
+              <span class="heading-text"><span class="number">M1</span>让顾客能买，店主能查单和退款</span>
+              <span class="status accepted">已签收</span>
+              <span class="intro">A 站已用 Stripe 测试卡走完付款、额外身份验证、拒付和退款。买家页面、店铺后台和 Stripe 的记录已逐笔核对。</span>
+            </summary>
+            <div class="stage-body">
+              <details class="history">
+                <summary>展开已签收的 15 张本地任务卡（M1-01 至 M1-14A）</summary>
+                <ul>
+                  <li><a href="M1-01.md">M1-01</a> 从后台管理商品、售价和库存</li>
+                  <li><a href="M1-02.md">M1-02</a> 顾客浏览商品和商品详情</li>
+                  <li><a href="M1-03.md">M1-03</a> 无需登录即可加购、填地址和邮箱</li>
+                  <li><a href="M1-04.md">M1-04</a> 计算合成测试税费和运费</li>
+                  <li><a href="M1-05.md">M1-05</a> 顾客确认总价，条件变化时重新确认</li>
+                  <li><a href="M1-06.md">M1-06</a> 两人抢最后一件时只分给一单</li>
+                  <li><a href="M1-07.md">M1-07</a> 服务端核对金额，重复点击复用原付款尝试</li>
+                  <li><a href="M1-08.md">M1-08</a> 结账页展示费用、付款提示和额外验证</li>
+                  <li><a href="M1-09.md">M1-09</a> 核验付款平台通知并防止重复处理</li>
+                  <li><a href="M1-10.md">M1-10</a> 系统重启后继续核对模拟付款结果</li>
+                  <li><a href="M1-11.md">M1-11</a> 买家用原浏览器会话安全查单</li>
+                  <li><a href="M1-12.md">M1-12</a> 买家看确认页，后台按店查单</li>
+                  <li><a href="M1-13.md">M1-13</a> 后台提交退款申请并预留相应额度</li>
+                  <li><a href="M1-14.md">M1-14</a> 自动处理模拟退款，核对结果和异常</li>
+                  <li><a href="M1-14A.md">M1-14A</a> 接上 Stripe 开发工具，用本地模拟服务验证</li>
+                </ul>
+              </details>
+              <ul class="tasks">
+                <li id="recovery"><h3>修补付款或退款中断后的恢复 <span class="status accepted">本地已签收</span></h3><p>查不清付款时，先保留这件商品的库存。退款查不清或已过自动重试时间时，保留可退额度并停止自动重发。之后查到原结果，仍可继续核对和入账。</p><p class="refs">T-23／T-24 · <a href="M1-15.md#payment-recovery">负责人复跑步骤</a> · <a href="evidence/m1-15-recovery.txt">本地测试结果</a></p></li>
+                <li id="sandbox"><h3>在 Stripe 测试环境验证收款与退款 <span class="status accepted">实测通过 · 已签收</span></h3><p>两笔 USD 40.56 测试付款均成功，其中一笔完成发卡行的额外身份验证。拒付单扣款为零。一单分三次退清，另一单一次退清。每笔金额和记录在后台与 Stripe 都一致。</p><p class="refs">M1-15 · <a href="M1-15.md">复跑步骤</a> · <a href="evidence/m1-15-stripe-sandbox.txt">Stripe 测试证据</a></p></li>
+              </ul>
+              <p class="next-note">M1 已于 2026-12-03 签收。T-25 已于 2026-12-03 签收。下一步是确定首发商品、目标市场和发货方案。</p>
+            </div>
+          </details>
+        </li>
+
+        <li data-state="accepted">
+          <details class="stage" id="two-stores">
+            <summary>
+              <span class="heading-text"><span class="number">T-25</span>让第二家店也能独立卖货</span>
+              <span class="status accepted">已签收</span>
+              <span class="intro">A、B 两家店已经分别用 Stripe 测试卡下单，共用同一套后台，商品、订单和顾客会话各自隔离。</span>
+            </summary>
+            <div class="stage-body">
+              <ul class="tasks">
+                <li><h3>把两个品牌区分清楚 <span class="status local">本地已验证</span></h3><p>沿用已有的本地地址和商品范围，把 A 站服饰与 B 站桌面配件的页面、导航和规格做完整。用手机和键盘都能浏览。</p><p class="refs">T-25①② · <a href="T-25.md">两站配置与复跑步骤</a></p></li>
+                <li><h3>两家店分别下单、查单、售后 <span class="status local">Stripe 实测通过</span></h3><p>A、B 两站都已完成 Stripe 测试付款。暂停 B 接收新付款后，A 又成功付了一单，B 的老订单仍能查到并全额退回。</p><p class="refs">T-25③ · <a href="evidence/t25.txt">付款和退款实测证据</a></p></li>
+                <li><h3>从只有 A 的环境复建 B 站 <span class="status local">本地已复建</span></h3><p>从只有 A 站的隔离环境添加了 B。重复配置两次，商品、库存和已有订单均保持正确。</p><p class="refs">T-25④ · <a href="../ROADMAP.md#acceptance">AT-37 验收标准</a></p></li>
+              </ul>
+            </div>
+          </details>
+        </li>
+
+        <li data-state="planned">
+          <details class="stage" id="first-live">
+            <summary>
+              <span class="heading-text"><span class="number">P6</span>让第一家店小范围接真实订单</span>
+              <span class="status wait">待商业参数与批准</span>
+              <span class="intro">从一种商品范围、一个目标市场、一种币种和一条物流线路开始。</span>
+            </summary>
+            <div class="stage-body">
+              <ul class="tasks">
+                <li><h3>确定卖什么、卖给谁、怎么送 <span class="status wait">待决定</span></h3><p>选择商品、销售地区、供应商和发货方案。先算采购、运费、税费和预计利润，查清谁承担进口及退货责任。按顾客地址给出最终总价，覆盖不到的地址停止结账。</p><p class="refs">T-21／T-22／T-26～T-28／T-63 · <a href="../PRD.md">范围与待定事项</a></p></li>
+                <li><h3>准备发货、退款和对账 <span class="status">待开发</span></h3><p>先在后台登记运单和处理售后。顾客能收到订单消息并联系店主。用一张表或脚本把订单金额、退款、Stripe 到账和实际费用对起来。</p><p class="refs">T-24／T-29／T-34</p></li>
+                <li><h3>把店部署到安全、可恢复的环境 <span class="status">待部署方案</span></h3><p>选定域名、费用和部署方式，验证访客连接安全、后台账号受保护。演练故障告警和从备份恢复，并核查生产依赖的安全问题。</p><p class="refs">T-33／T-61／T-62 · <a href="../ROADMAP.md#audit-gates">生产缺口</a></p></li>
+                <li><h3>经批准试卖，按真实账目决定扩量 <span class="status wait">待验收与批准</span></h3><p>完成首站上线准备并获批准后，再启用指定市场与 Stripe 正式收款。验证能随时停收并继续照顾已有订单。用首批真实订单检查利润和问题，再决定扩大、调整或停止。</p><p class="refs">T-64 · <a href="../ROADMAP.md#production-gates">开卖条件</a></p></li>
+              </ul>
+            </div>
+          </details>
+        </li>
+
+        <li data-state="parallel">
+          <details class="stage" id="agent-ops">
+            <summary>
+              <span class="heading-text">用 AI 降低日常运营成本</span>
+              <span class="status local">可并行 · 按授权</span>
+              <span class="intro">现有 AI 助手就能协助选品、整理供应商资料、写内容和读报表。</span>
+            </summary>
+            <div class="stage-body">
+              <ul class="tasks">
+                <li><h3>用现有工具做研究和内容 <span class="status">按需派工</span></h3><p>先交付能帮助决策的选品对比、供应商核查、商品文案或经营分析。做这些研究时，项目也可以继续完成付款验收和首站准备。</p><p class="refs">T-32 · 使用合成或获准的只读资料</p></li>
+                <li><h3>有固定手工工作后，再接系统 <span class="status option">有需要再做</span></h3><p>如果店主经常需要 AI 查后台，可以先试只读接入。任何自动更改运营数据的能力都要单独验证权限和获得授权。</p><p class="refs">T-41／T-42 · 优先评估 Vendure 原生 MCP</p></li>
+              </ul>
+            </div>
+          </details>
+        </li>
+
+        <li data-state="optional">
+          <details class="stage" id="backlog">
+            <summary>
+              <span class="heading-text">按经营需要增加功能</span>
+              <span class="status option">远期候选</span>
+              <span class="intro">先看真实订单量、人工耗时和新市场需求，再决定投入哪一项。</span>
+            </summary>
+            <div class="stage-body">
+              <ul class="tasks">
+                <li><h3>账户、优惠与自助售后</h3><p>当买家反复需要登录、自助查单或退货时，再做邮箱登录、购物车合并、促销、个人中心和售后自动化。历史订单认领、跨品牌资料共享需再评估。</p><p class="refs">T-21／T-22／T-24／T-33</p></li>
+                <li><h3>多个市场、币种、物流与财务自动化</h3><p>第二个真实市场或发货方案出现，或者人工对账经常出错时，再做多币种、费用计算、多路线库存及自动对账。</p><p class="refs">T-26～T-29／T-34</p></li>
+                <li><h3>在 Ozon 或 Amazon 等平台卖货</h3><p>选定实际渠道并有经营授权后，先核对平台商品、库存与账单，再决定是否做自动同步。</p><p class="refs">T-31／T-52</p></li>
+                <li><h3>让顾客的 AI 助手连接店面</h3><p>有明确合作方和实际订单需求后，再评估消费者授权、结账交接、可写接口和外部购物协议（如 ACP／UCP）。</p><p class="refs">T-32／T-41／T-42／T-51</p></li>
+                <li><h3>把重复开店的步骤自动化</h3><p>新店越开越多、手工配置明显耗时后，先用脚本把重复步骤标准化，再评估是否需要自动建站工具（Site Factory）。</p><p class="refs">T-25 后续 · R-01／R-07</p></li>
+                <li><h3>业务量变大后再扩充基础设施</h3><p>现有部署的承载、恢复或合规要求出现具体瓶颈后，再评估多地区部署和更复杂的服务拆分。</p><p class="refs">T-61／T-62 后续</p></li>
+              </ul>
+              <p class="sources"><a href="../ROADMAP.md#mvp-cards">原任务及重启条件</a></p>
+            </div>
+          </details>
+        </li>
+      </ol>
+    </main>
+  </div>
+  <script>
+    const stages = [...document.querySelectorAll('details.stage')];
+    const toggle = document.getElementById('toggle-stages');
+
+    function updateToggle() {
+      toggle.textContent = stages.every(stage => stage.open) ? '收起全部阶段' : '展开全部阶段';
+    }
+    function revealLinkedStage() {
+      const id = location.hash.slice(1);
+      const target = document.getElementById(id);
+      const stage = target?.closest('details.stage');
+      if (!stage) return;
+      stage.open = true;
+      target.scrollIntoView();
+    }
+
+    toggle.hidden = false;
+    toggle.addEventListener('click', () => {
+      const expand = stages.some(stage => !stage.open);
+      for (const stage of stages) stage.open = expand;
+      updateToggle();
+    });
+    for (const stage of stages) stage.addEventListener('toggle', updateToggle);
+    addEventListener('hashchange', revealLinkedStage);
+    revealLinkedStage();
+    updateToggle();
+  </script>
+</body>
+</html>

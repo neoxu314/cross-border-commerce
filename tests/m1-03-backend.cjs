@@ -94,7 +94,7 @@ async function main() {
     assert.ok((await query('A',a,'mutation{transitionOrderToState(state:"ArrangingPayment"){__typename}}')).errors);
     assert.ok((await query('A',a,'mutation{addPaymentToOrder(input:{method:"test",metadata:{}}){__typename}}')).errors);
     assert.ok((await query('A',a,'mutation{login(username:"demo",password:"demo"){__typename}}')).errors);
-    assert.equal((await query('A',another,'query($code:String!){orderByCode(code:$code){id}}',
+    assert.equal((await query('A',another,'query($code:String!){orderByCode(code:$code){code}}',
         {code:cart.activeOrder.customerCode})).data.orderByCode,null);
     console.log('PASS other session/channel, nested customer, login, order transition and payment paths cannot bypass the cart boundary');
 }

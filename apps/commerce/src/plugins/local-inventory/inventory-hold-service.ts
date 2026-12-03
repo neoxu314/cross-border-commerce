@@ -6,6 +6,7 @@ import {guestCartAllowed,lockCartOrder} from '../guest-cart/cart-scope';
 import {LocalQuoteConfirmationService} from '../local-quote/confirmation-service';
 import {InventoryHold,type ReleaseReason} from './inventory-hold';
 import {transitionInventoryOrder} from './inventory-order-process';
+import {localSalesContexts} from '../../fixtures/m1-catalog';
 import {LocalPaymentAttempt} from '../local-payment/payment-records';
 
 const holdLifetimeMs=5*60*1000;
@@ -130,9 +131,16 @@ export class InventoryHoldService {
     }
 
     async releaseExpired() {
-        const ctx=await this.contexts.create({apiType:'shop',channelOrToken:process.env.CHANNEL_A});
+        let checked=0;
+        for(const ctx of await localSalesContexts(this.contexts)) checked+=await this.releaseExpiredInChannel(ctx);
+        return {checked};
+    }
+
+    private async releaseExpiredInChannel(ctx:RequestContext) {
         const due=await this.connection.getRepository(ctx,InventoryHold).createQueryBuilder('hold')
+            .innerJoin('hold.snapshot','quote')
             .where('hold.releasedAt IS NULL AND hold.expiresAt <= NOW()')
+            .andWhere("quote.basis ->> 'channel' = :channel",{channel:ctx.channel.code})
             .andWhere(`NOT EXISTS (SELECT 1 FROM local_payment_attempt attempt
                 WHERE attempt."quoteVersion" = hold."quoteVersion" AND (attempt."closedAt" IS NULL OR attempt.state='SETTLED'))`)
             .orderBy('hold.expiresAt','ASC').addOrderBy('hold.quoteVersion','ASC').take(50).getMany();
@@ -144,7 +152,7 @@ export class InventoryHoldService {
                 Logger.error('Inventory release could not complete for order '+hold.orderId,'InventoryHold');
             }
         }
-        return {checked:due.length};
+        return due.length;
     }
 
     private finish(ctx:RequestContext,orderId:ID,version:string,reason:ReleaseReason,sessionId?:ID) {

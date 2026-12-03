@@ -18,15 +18,14 @@ export async function seedM1Delivery(app:INestApplicationContext,ctx:RequestCont
         arguments:[{name:'rate',value:String(quoteFixture.shippingMinor)},{name:'includesTax',value:'exclude'},{name:'taxRate',value:'0'}],
     };
     const translations=[{languageCode:en,name:'Standard test delivery',description:'Synthetic route for local checkout testing.'}];
-    if (!method) {
-        await shipping.create(ctx,{
+    const delivery=method ?? await shipping.create(ctx,{
             code:quoteFixture.routeCode,
             fulfillmentHandler:manualFulfillmentHandler.code,
             checker:{code:deliveryChecker.code,arguments:[]},
             calculator,
             translations,
         });
-    } else if (method.calculator.code===calculator.code && calculator.arguments.some(arg=>!method.calculator.args.some(saved=>saved.name===arg.name && saved.value===arg.value))) {
+    if (method && method.calculator.code===calculator.code && calculator.arguments.some(arg=>!method.calculator.args.some(saved=>saved.name===arg.name && saved.value===arg.value))) {
         await shipping.update(ctx,{id:method.id,calculator,translations});
     }
 
@@ -43,4 +42,5 @@ export async function seedM1Delivery(app:INestApplicationContext,ctx:RequestCont
             province:'CA',postalCode:'90002',countryCode:'US',defaultShippingAddress:true,
         });
     });
+    return delivery;
 }

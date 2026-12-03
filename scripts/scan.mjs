@@ -1,10 +1,14 @@
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import {createHmac} from 'node:crypto';
 import path from 'node:path';
 import {parseEnv} from 'node:util';
 
 const config=parseEnv(readFileSync('.env','utf8'));
-const secrets=Object.values(config).filter(v=>/^[a-f0-9]{64}$/.test(v));
+const derived=['A','B']
+    .filter(site=>/^[a-f0-9]{64}$/.test(config['OPERATOR_'+site]??''))
+    .map(site=>createHmac('sha256',config['OPERATOR_'+site]).update('local-refund-operator-'+site).digest('hex'));
+const secrets=[...Object.values(config).filter(v=>/^[a-f0-9]{64}$/.test(v)),...derived];
 const privateNames=/ADMIN_PASSWORD|DB_PASSWORD|SESSION_SECRET|STRIPE_SECRET_KEY|GUEST_CONTACT_KEY|OPERATOR_[AB]|\/admin-api/;
 function scanText(label,text,browser=false){
     if(secrets.some(v=>text.includes(v)) || (browser && privateNames.test(text))) throw Error('Private material in '+label);

@@ -1,17 +1,21 @@
-import {m1Catalog} from '../../fixtures/m1-catalog';
+import {deskCatalog,m1Catalog} from '../../fixtures/m1-catalog';
 // Versioned synthetic fixtures. No provider credentials or financial operations are registered.
 export const policyVersion = 'p1.2026-12-01.1';
 export const fixtureAccount = 'local-sandbox-fixture';
 export const fixtureRoute = 'synthetic-standard';
 export const markets = [
     { code:'sample-west', name:'West sample market', mode:'sandboxEnabled', channels:['fixture-a'], quoteCurrencies:['USD','EUR'] },
+    { code:'sample-desk-west', name:'Desk west sample market', mode:'sandboxEnabled', channels:[deskCatalog.channel], quoteCurrencies:['USD'] },
     { code:'sample-east', name:'East sample market', mode:'browseOnly', channels:['fixture-a','fixture-b'], quoteCurrencies:['USD','EUR'] },
 ];
-const sandboxApprovals = [{
-    channel:'fixture-a', market:'sample-west', sku:m1Catalog.sku, route:fixtureRoute, environment:'local',
+export function localWestMarket(channel:string) {
+    return channel===deskCatalog.channel?'sample-desk-west':'sample-west';
+}
+const sandboxApprovals = [m1Catalog,deskCatalog].map(({channel,sku})=>({
+    channel, market:localWestMarket(channel), sku, route:fixtureRoute, environment:'local',
     account:fixtureAccount, method:'card', currency:'USD', version:policyVersion,
     validFrom:Date.parse('2026-12-01T00:00:00+08:00'), validUntil:Date.parse('2030-01-01T00:00:00Z'),
-}];
+}));
 export interface Selection {
     environment:string; channel:string; market:string; currency:string; method:string; account:string;
     version:string; sku:string; route:string;

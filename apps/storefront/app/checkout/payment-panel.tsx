@@ -118,7 +118,13 @@ export function PaymentPanel({mode,attempt,quoteVersion,contactSaved}:{
             {canSend && mode.kind==='sandbox' && !interrupted && <StripePaymentForm publicKey={mode.publicKey}
                 amount={Number(active!.amountMinor)}
                 onConfirm={input=>request({...input,action:'stripe-confirm',attemptId:active!.attemptId})}
-                onResult={result=>{setNotice(actionNotices[result]??'');if(!showResult(result,active!.attemptId)) refresh();}}/>}
+                onResult={result=>{
+                    setNotice(actionNotices[result]??'');
+                    if(result==='REQUIRES_ACTION') {
+                        // Stripe.js finished the challenge. The result page reads the server-owned state.
+                        window.location.assign('/checkout/result/'+active!.attemptId);
+                    } else if(!showResult(result,active!.attemptId)) refresh();
+                }}/>}
             {active?.status==='REQUIRES_ACTION' && mode.kind==='mock' && <button type="button" disabled={disabled||interrupted}
                 onClick={()=>void send({action:'authenticate',attemptId:active.attemptId})}>Complete test verification</button>}
             {active?.status==='PROCESSING' && active.pendingAction && !newConfirmation && <button type="button"

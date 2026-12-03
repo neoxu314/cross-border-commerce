@@ -1,0 +1,55 @@
+2026-12-03 | T-25 / AT-01, AT-03, AT-07, AT-37 | Technical verification passed
+Owner approved the named Stripe Sandbox for two USD 40.56 A payments, one
+USD 25.44 B payment and one USD 25.44 B refund. Owner acceptance was pending at the technical handoff.
+
+Environment
+  Vendure 3.8.2, stripe-node 23.2.0, Stripe API 2026-11-18.endive,
+  Stripe CLI 1.55.17, PostgreSQL 18.7.
+  Shared Commerce 1671353b6aac and Storefront e3d4caf77233 images.
+  One Commerce API, Worker, PostgreSQL database and Dashboard per project.
+  Sales channels fixture-a and fixture-b. Test projects at ports 4360 and 4370.
+
+Catalogue and reconstruction
+  A: Field Tee, USD 32.00, apparel size and fit. B: Desk Rest, USD 18.00,
+  dimensions and compatibility. Browser proved different navigation, detail
+  layouts and metadata, keyboard navigation, private no-store and mobile fit.
+  Opposite-channel detail requests returned 404. Unknown host returned 421.
+  Each test started with A only; B returned 421. A placed an order, then B was
+  seeded into the same database. Two extra seed runs preserved SKU/Facet,
+  stock, channels and existing orders. Mock start, A purchase, B addition
+  and checks took 39 seconds. The same real session could view its old A order.
+  Both checkouts showed their own amount concurrently while B was available.
+
+Local Mock
+  PASS tests/t25-browser.mjs in commerce-t25-mock.
+  Orders …LBRP5P, …UAP9ZA, …GTY5SL; simulated captures 4056 / 2544 / 4056 cents.
+  B full refund 2544 cents after B stopped opening new payment attempts.
+  The A refund operator could neither view nor refund the B order.
+  Local messages matched source host, brand, recipient and order total.
+
+Actual Stripe Sandbox
+  A before B stop | USD 40.56 | order …3E61HR | PI …2W8Fqg
+  B while open    | USD 25.44 | order …TDYV52 | PI …ENPAay
+  A after B stop  | USD 40.56 | order …Y9UFFX | PI …NDW6yF
+  B after stop    | USD 25.44 refunded | refund …BrMjl8
+  The buyer could still view the original B order when B checkout was closed.
+  A's operator was denied a lookup and a refund for the B order. The B operator
+  submitted the authorized full refund through the controlled Admin API.
+  Three Stripe captures and the refund match Vendure, checkout amounts, channel,
+  native stock allocations and provider IDs. Stripe signed capture and refund
+  callbacks returned HTTP 200 and required receipt rows were processed.
+  Unsigned callback returned HTTP 400; cross-host B result returned HTTP 404.
+  Local mail files used a shared synthetic email. Each used the correct brand,
+  amount and original host for its return URL. No mail was sent externally.
+  The initial automated browser run did not submit a Stripe confirmation.
+  That attempt was canceled with zero captured and its stock was released.
+  The app browser completed the authorized three payments. Dashboard refund
+  interaction passed in Mock. The same controlled Admin API was used in Sandbox.
+
+Checks
+  PASS lint, typecheck, builds, 27 units, Shop/Admin codegen verification.
+  PASS cases above, tests/m1-02-browser.mjs in both isolated projects, link and diff checks.
+  Test-only mail delivery uses a private, temporary spool in the Worker.
+  Live payments, commercial policy and production infrastructure belong to P6.
+
+Owner acceptance: 2026-12-03. The owner confirmed that T-25 passed.

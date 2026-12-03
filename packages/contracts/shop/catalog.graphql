@@ -16,6 +16,7 @@ query ProductDetail($slug: String!) {
     slug
     name
     description
+    facetValues { code name facet { code name } }
     variants { id sku name priceWithTax currencyCode stockLevel }
   }
 }

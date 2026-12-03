@@ -9,15 +9,18 @@ import {seal,unseal,sessionCookie} from './session.mjs';
 
 const secret=process.env.SESSION_SECRET;
 const publicPort=process.env.STOREFRONT_PUBLIC_PORT??'4310';
-const mock=process.env.PAYMENT_MODE==='mock';
-const cookieName=mock?'p1_mock_guest_'+publicPort:'p1_guest';
+const paymentMode=process.env.PAYMENT_MODE??'';
+const isolated=paymentMode==='mock' || paymentMode==='sandbox';
+const cookieName=isolated?`p1_${paymentMode}_guest_${publicPort}`:'p1_guest';
 if (!/^\d{4,5}$/.test(publicPort)||Number(publicPort)>65535) throw Error('Invalid local storefront port');
-if(process.env.APP_ENV!=='local' || !['off','mock'].includes(process.env.PAYMENT_MODE??'') ||
-   (process.env.PAYMENT_MODE==='mock' && process.env.SHOP_ENDPOINT!=='http://commerce:4320/shop-api') ||
+if(process.env.APP_ENV!=='local' || !['off','mock','sandbox'].includes(paymentMode) ||
+   (isolated && process.env.SHOP_ENDPOINT!=='http://commerce:4320/shop-api') ||
+   !['a','ab',''].includes(process.env.LOCAL_SEED_SITES??'') ||
    !/^[a-f0-9]{64}$/.test(secret??'') ||
    Object.keys(process.env).some(k=>/^(STRIPE_|NEXT_PUBLIC_)/.test(k))) throw Error('Invalid P1 storefront environment');
 validateSites(sites);
-for(const s of sites) {
+const enabledSites=process.env.LOCAL_SEED_SITES==='a'?sites.filter(site=>site.id==='a'):sites;
+for(const s of enabledSites) {
     for (const {image} of [{image:s.image}, ...Object.values(s.productImages)]) {
         if (!existsSync('public'+image)) throw Error('Missing site asset');
     }
@@ -32,11 +35,11 @@ function guestCookie(req) {
 }
 const server=http.createServer(async(req,res)=>{
     const authority=(req.headers.host??'').toLowerCase();
-    const site=sites.find(s=>authority===s.host || authority===s.host+':'+publicPort);
+    const site=enabledSites.find(s=>authority===s.host || authority===s.host+':'+publicPort);
     res.setHeader('x-robots-tag','noindex, nofollow');
     res.setHeader('cache-control','private, no-store');
     if (!site) {res.writeHead(421);res.end('Unknown storefront');return;}
-    const cookieScope=mock?{host:site.host+':'+publicPort}:site;
+    const cookieScope=isolated?{host:site.host+':'+publicPort}:site;
     const setGuestCookie=token=>res.setHeader('Set-Cookie',sessionCookie(seal(cookieScope,token,secret),cookieName));
     for(const key of Object.keys(req.headers)) {
         if(key.startsWith('x-') || ['forwarded','authorization','vendure-token'].includes(key)) delete req.headers[key];

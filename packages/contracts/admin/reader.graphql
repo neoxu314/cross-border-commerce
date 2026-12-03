@@ -11,3 +11,85 @@ query M1Catalogue($sku: String!) {
     }
   }
 }
+
+query LocalOrderRefunds($orderId: ID!) {
+  localOrderRefunds(orderId: $orderId) {
+    enabled
+    orderId
+    orderCode
+    orderState
+    currency
+    shippingWithTaxMinor
+    lines {
+      orderLineId
+      sku
+      name
+      unitPriceWithTaxMinor
+      placedQuantity
+      refundedQuantity
+      remainingQuantity
+    }
+    payments {
+      paymentId
+      intentId
+      currency
+      capturedMinor
+      settledMinor
+      pendingMinor
+      refundableMinor
+      requests {
+        id
+        clientRequestId
+        operationKey
+        refundId
+        nativeState
+        state
+        amountMinor
+        shippingMinor
+        reason
+        lines {
+          orderLineId
+          quantity
+        }
+        providerRefundId
+        providerStatus
+        failureReason
+        createdAt
+        corrections {
+          id
+          providerRefundId
+          previousStatus
+          observedStatus
+          reason
+          detectedAt
+        }
+      }
+    }
+  }
+}
+
+mutation RequestLocalRefund($input: RequestLocalRefundInput!) {
+  requestLocalRefund(input: $input) {
+    status
+    message
+    request {
+      id
+      clientRequestId
+      operationKey
+      refundId
+      nativeState
+      state
+      amountMinor
+      shippingMinor
+      reason
+      createdAt
+    }
+    payment {
+      paymentId
+      capturedMinor
+      settledMinor
+      pendingMinor
+      refundableMinor
+    }
+  }
+}

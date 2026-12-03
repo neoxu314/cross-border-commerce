@@ -1,0 +1,65 @@
+2026-12-03 | M1-15 | Authorized Stripe Sandbox | T-23 / T-24
+Scope: USD local fixture, real Stripe Payment Element, Stripe API and Stripe CLI
+snapshot delivery. The shop, Dashboard, PostgreSQL and Worker ran locally in the
+isolated commerce-m1-15 Compose project. All customers and cards were test data.
+Vendure 3.8.2, stripe-node 23.2.0, API 2026-11-18.endive, Stripe CLI 1.55.17.
+Commerce image ba73ef36030a; Storefront image 35a2c32d4470.
+
+Compatibility finding and fix
+  Stripe declined to confirm Elements-collected card details with a manual
+  confirmation_method. The two abandoned attempts were canceled in Stripe at
+  zero captured and zero capturable. Vendure released their stock allocations.
+  New Sandbox PaymentIntents use automatic confirmation and manual capture.
+  The first confirm still originates on the server. Stripe.js handles 3DS;
+  the result page and Worker independently read authoritative state. The Worker
+  retains the validity, authorization amount and inventory checks before capture.
+  Local Mock and old manual-confirmation objects remain readable. No migration,
+  payment provider, currency, or market was added.
+
+Stripe Sandbox results
+  Ordinary guest order …39WCUD: storefront and Vendure USD 40.56; Stripe
+  PaymentIntent …vawShv also captured USD 40.56. A different browser session
+  could not open the result page (HTTP 404).
+  The same order was refunded from the local Dashboard: USD 5.00, 5.00, and
+  30.56. Vendure and Stripe matched all three distinct refunds (…95tXJS,
+  …FmbybK, …Oxf9B9), with zero refundable amount remaining.
+  3DS guest order …7HUG55: completed the authentic Stripe test issuer window
+  in the in-app browser. Stripe Charge recorded authenticated 3DS, and Stripe,
+  the browser and Vendure agreed on USD 40.56. An outside session got HTTP 404.
+  The first result-page render showed “Payment needs your attention” while the
+  Worker was processing. One refresh showed “Order confirmed”.
+  The pre-existing account kept its seeded name and address; the order used a
+  guest customer. The local Dashboard requested a USD 40.56 full refund, which
+  settled in Vendure and Stripe as …IcDHCL against PaymentIntent …0dAw1X.
+  Declined Intent …7SyN7w: canceled at USD 0.00 captured and no local payment;
+  the buyer saw the cancellation and the inventory allocation was released.
+  Signed events covered both successful captures, the 3DS action, the decline,
+  and each of the four refunds. CLI deliveries returned HTTP 200 and the
+  required receipts were processed. An unsigned POST returned HTTP 400.
+  The final read-only verifier matched the three orders, both captured amounts,
+  all four distinct refund IDs and amounts, the application-side ownership,
+  and the Stripe charge's authenticated result. There were two settled attempts
+  and zero open attempts in the isolated database. Earlier browser trial attempts
+  were closed at zero captured before a new challenge was run.
+  PASS M1-15 Stripe Sandbox payment and refund reconciliation.
+
+Regression on the revised application
+  PASS lint, typecheck, Commerce and Storefront builds, 27 unit tests, and
+  shop/admin contract verification.
+  PASS AT-12 empty database, upgrade, migration failure gate, locking, seed
+  idempotency, persistence, and Worker restart.
+  PASS AT-21 covered USD 40.56/75.12 quotes; missing tax and closed market block
+  checkout. PASS AT-29 two buyers competing for one unit, one allocation.
+  PASS Stripe HTTP fixture for account isolation, 3DS, decline, capture timeout
+  recovery, and delayed payment/refund recovery. Offline browser rehearsal
+  reconciled both orders, the decline, and four refunds on the revised images.
+  PASS scan of sandbox runtime logs, served bundles, evidence and tracked diff
+  for the actual local private credentials and PaymentIntent client secrets.
+
+Related standalone evidence
+  docs/evidence/m1-15.txt (first offline rehearsal).
+  docs/evidence/m1-15-recovery.txt (signed-off local recovery scenarios).
+
+Status at technical handoff: Sandbox verification passed. Final M1 owner acceptance pending.
+
+Owner acceptance: 2026-12-03. The owner confirmed M1-15 and M1 passed.

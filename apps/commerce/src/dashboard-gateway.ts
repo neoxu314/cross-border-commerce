@@ -5,6 +5,8 @@ if (!/^[1-9]\d{3,4}$/.test(publicPort) || Number(publicPort)>65535) throw Error(
 const allowedHosts = new Set(['127.0.0.1:'+publicPort, 'localhost:'+publicPort]);
 const forwardedHeaders = new Set(['accept', 'accept-language', 'authorization', 'content-type', 'content-length', 'vendure-token', 'apollo-require-preflight']);
 
+const webhookHeaders = new Set(['content-type', 'content-length', 'content-encoding', 'stripe-signature']);
+
 function serveDashboard() {
     const server = createServer((req, res) => {
         const host = req.headers.host;
@@ -24,11 +26,13 @@ function serveDashboard() {
         const isAdmin = path === '/admin-api' && req.method === 'POST';
         const isDashboard = (path === '/dashboard' || path.startsWith('/dashboard/')) &&
             (req.method === 'GET' || req.method === 'HEAD');
-        if (!isDashboard && !isAdmin) {
+        const isStripeWebhook = process.env.PAYMENT_MODE === 'sandbox' && req.method === 'POST' && url === '/payments/stripe';
+        if (!isDashboard && !isAdmin && !isStripeWebhook) {
             res.writeHead(404).end();
             return;
         }
-        const headers = Object.fromEntries(Object.entries(req.headers).filter(([key]) => forwardedHeaders.has(key)));
+        const allowedHeaders = isStripeWebhook ? webhookHeaders : forwardedHeaders;
+        const headers = Object.fromEntries(Object.entries(req.headers).filter(([key]) => allowedHeaders.has(key)));
         const backend = request({hostname: 'commerce', port: 4320, path: url, method: req.method, headers}, upstream => {
             res.writeHead(upstream.statusCode ?? 502, isAdmin ?
                 {...upstream.headers, 'cache-control':'private, no-store'} : upstream.headers);

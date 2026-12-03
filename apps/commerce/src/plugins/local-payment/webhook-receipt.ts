@@ -19,7 +19,7 @@ export class StripeWebhookReceipt {
     state!:'PENDING'|'QUARANTINED'|'IGNORED'|'PROCESSED';
 
     @Column({type:'varchar',length:32,nullable:true})
-    reason!:'MODE_MISMATCH'|'ACCOUNT_MISMATCH'|'API_VERSION_MISMATCH'|'OBJECT_MISMATCH'|'PAYMENT_REVIEW'|'UNKNOWN_INTENT'|null;
+    reason!:'MODE_MISMATCH'|'ACCOUNT_MISMATCH'|'API_VERSION_MISMATCH'|'OBJECT_MISMATCH'|'PAYMENT_REVIEW'|'UNKNOWN_INTENT'|'REFUND_REVIEW'|'UNKNOWN_REFUND'|null;
 
     @Column({type:'varchar',length:128,nullable:true})
     intentId!:string|null;

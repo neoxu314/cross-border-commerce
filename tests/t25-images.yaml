@@ -1,0 +1,6 @@
+services:
+  migrate: {image: commerce-t25-core:local}
+  commerce: {image: commerce-t25-core:local}
+  worker: {image: commerce-t25-core:local}
+  storefront: {image: commerce-t25-storefront:local}
+  dashboard: {image: commerce-t25-core:local}

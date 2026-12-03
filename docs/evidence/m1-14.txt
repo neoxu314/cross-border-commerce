@@ -1,0 +1,36 @@
+M1-14 | 2026-12-02 | T-24 · R-06 · AT-06 and AT-27, synthetic refund execution, native Refund transitions, webhook and polling reconciliation
+Locked runtime: Vendure 3.8.2, Node 24.22.3, PostgreSQL 18.7, Docker Compose 5.7.0, Chrome.
+Synthetic USD refund execution and reconciliation on an isolated PostgreSQL database, native Vendure Worker, signed webhook receiver and Dashboard.
+Actual Stripe SDK wiring and Stripe Sandbox verification remain deferred to M1-14A and M1-15.
+
+Command: python3 -u tests/m1-14-refund-worker.py
+PASS settled 6 synthetic USD 40.56 orders for M1-14 refund worker verification
+PASS queued 8 pending refund requests and deterministic failure/timeout directives while Worker stopped
+PASS three independent partial refunds (500 + 500 + 3056 = 4056) and full refund settled with unique provider IDs
+PASS timeout after provider refund creation recovered without creating a second provider refund
+PASS pending/requires_action hold capacity; webhook failure and active canceled poll release capacity for re-refund
+PASS provider amount mismatch quarantined to REVIEW_REQUIRED with conservative reservation preserved
+PASS stale webhooks ignored, late reversal recorded without mutating Settled refund, unknown refund quarantined, stock unchanged
+PASS ephemeral signing secret is absent from M1-14 runtime logs
+PASS Dashboard live-polled 3 independent settled refunds (5.00 + 5.00 + 30.56 = $40.56 USD) with distinct provider IDs
+PASS M1-14 refund worker verification completed and temporary services were cleaned up
+
+Unit & Contract Checks
+PASS npm run lint (eslint + storefront import boundary check)
+PASS npm run typecheck (apps/commerce + apps/storefront)
+PASS npm run build (commerce + storefront) and npm run build:dashboard (1 Dashboard extension bundled)
+PASS npm test: 25/25 passed (0 failed, 0 skipped), including matchesRefundFact and LOCAL_REFUND_WORKER environment guard tests
+PASS npm run codegen:check (shop and admin GraphQL schemas and generated contracts verified)
+
+Regressions & Demo
+PASS npm run test:access (regular PAYMENT_MODE=off stack)
+PASS npm run test:foundation (AT-12 cold boot, legacy upgrade to 11 migrations, lock contention, seed idempotency, Worker restart)
+PASS python3 -u tests/m1-07-payment.py
+PASS python3 -u tests/m1-09-webhook.py
+PASS python3 -u tests/m1-10-worker.py
+PASS python3 -u tests/m1-11-order-summary.py
+PASS python3 -u tests/m1-12-order-result.py
+PASS python3 -u tests/m1-13-refund-request.py
+PASS Demo loopback addresses http://atelier.localhost:4318/products/field-tee, http://127.0.0.1:4319/dashboard/, http://atelier.localhost:4310/ and http://127.0.0.1:4311/dashboard/ return HTTP 200.
+
+Pending later cards: Stripe SDK integration (M1-14A) and actual USD Stripe Sandbox testing (M1-15). No failed checks remained in M1-14.

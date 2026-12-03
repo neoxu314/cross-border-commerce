@@ -3,7 +3,7 @@ import {Logger,TransactionalConnection} from '@vendure/core';
 import {raw,type Request,type RequestHandler} from 'express';
 import {isUtf8} from 'node:buffer';
 import Stripe from 'stripe';
-import {mockAccount,mockEnabled} from './mock-intent';
+import {activePaymentAccount,activeWebhookSecret} from './payment-runtime';
 import {StripeWebhookReceipt} from './webhook-receipt';
 
 export const stripeWebhookPath='payments/stripe';
@@ -12,8 +12,7 @@ const invalidMessage='Invalid webhook delivery';
 const utf8Bom=Buffer.from([0xef,0xbb,0xbf]);
 
 function endpointSecret() {
-    const secret=process.env.LOCAL_WEBHOOK_SECRET;
-    return mockEnabled() && secret ? secret : undefined;
+    return activeWebhookSecret();
 }
 
 export const readStripeWebhookBody:RequestHandler=(req,res,next)=>{
@@ -49,12 +48,13 @@ function makeReceipt(event:Stripe.Event):Omit<StripeWebhookReceipt,'receivedAt'>
         typeof event.type!=='string' || event.type.length>80 || !/^[a-z][a-z0-9_.]*$/.test(event.type)) {
         throw new BadRequestException(invalidMessage);
     }
-    const base={environment:'local' as const,account:mockAccount,eventId:event.id,eventType:event.type,
+    const account=activePaymentAccount();
+    const base={environment:'local' as const,account,eventId:event.id,eventType:event.type,
         intentId:null,refundId:null};
     const quarantine=(reason:NonNullable<StripeWebhookReceipt['reason']>)=>({...base,state:'QUARANTINED' as const,reason});
 
     if(event.livemode!==false) return quarantine('MODE_MISMATCH');
-    if((event.account!==undefined && event.account!==mockAccount) || event.context!==undefined) {
+    if((event.account!==undefined && event.account!==account) || event.context!==undefined) {
         return quarantine('ACCOUNT_MISMATCH');
     }
     if(event.api_version!==Stripe.API_VERSION) return quarantine('API_VERSION_MISMATCH');

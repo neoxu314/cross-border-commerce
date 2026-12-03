@@ -18,14 +18,15 @@ const loadPage = cache(async (slug:string) => {
 
 export async function generateMetadata({params}:Props) {
     const {site,product} = await loadPage((await params).slug);
-    return {title:product.name+' | '+site.brand};
+    return {title:product.name+' | '+site.brand,description:[product.name,site.description].join('. ')};
 }
 
 export default async function ProductPage({params}:Props) {
     const {site,product} = await loadPage((await params).slug);
+    const specs = site.specifications.codes.flatMap(code=>product.facetValues.filter(value=>value.facet.code===code));
     return <main className={site.template}>
         <StoreHeader site={site}/>
-        <div className="product-breadcrumb"><a href="/products">← Back to collection</a></div>
+        <div className="product-breadcrumb"><a href="/products">← {site.template==='desk'?'Back to desk accessories':'Back to collection'}</a></div>
         <article className="product-detail">
             <ProductImage site={site} slug={product.slug}/>
             <div className="product-detail-copy">
@@ -33,6 +34,12 @@ export default async function ProductPage({params}:Props) {
                 {product.description && <p>{product.description}</p>}
                 <VariantDetails addToCart productName={product.name} variants={product.variants} site={site}/>
             </div>
+            {specs.length>0 && <section className="product-specs" aria-labelledby="specs-title">
+                <h2 id="specs-title">{site.specifications.title}</h2>
+                <dl>{specs.map(value=><div key={value.facet.code+'-'+value.code}>
+                    <dt>{value.facet.name}</dt><dd>{value.name}</dd>
+                </div>)}</dl>
+            </section>}
         </article>
     </main>;
 }

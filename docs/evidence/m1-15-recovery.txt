@@ -1,0 +1,35 @@
+2026-12-03 | M1-15 recovery | T-23 / T-24 | R-05 / R-06 | AT-05 / AT-27 / AT-29
+Scope: Local PostgreSQL, Commerce API, Worker, Stripe SDK 23.2.0 and HTTP fixture. No external Stripe credentials or real payment traffic.
+
+Reproduction
+  Build commerce and storefront images as described in docs/M1-15.md.
+  python3 -u tests/m1-14a-stripe-sdk.py
+
+Payment recovery
+  The fixture accepted one Intent creation but returned HTTP 504 before the app stored its ID.
+  With more than three pages, the expired attempt entered REVIEW_REQUIRED, kept its stock hold and refused a subsequent checkout retry.
+  After the old Intent became visible on page two, the Worker canceled it once, captured zero times and only then released the allocation.
+
+Refund recovery
+  An original refund POST committed and returned HTTP 504. Its local request was aged 25 hours. A lookup error kept the native refund Pending and put the request into review.
+  A later lookup found that refund on page two and settled the original request with exactly one POST in total.
+  A young request with an incomplete list and a separate 25-hour request with a complete list and no match retained their Pending reservations. Neither produced a POST, including when a later complete lookup found no refund.
+
+Policy
+  Stripe v1 may remove idempotency keys after at least 24 hours. The application stops automatic refund submissions at 23 hours from the earliest durable request time.
+  Unknown results remain reserved. The Worker performs read-only checks after the existing review state has been entered, with a 15-minute scheduled interval.
+  Status mismatches retain the existing quarantine path. No schema, migration, or GraphQL changes are required.
+
+Regression checks
+  PASS lint, typecheck, application build, Commerce image with Dashboard, 27 unit tests, both GraphQL contracts, and configured-secret scan.
+  PASS python3 -u tests/m1-14a-stripe-sdk.py against final Commerce image, including Chrome, 3DS, declines, 504 recovery and signed refund failure.
+  PASS python3 -u tests/m1-14a-stripe-sdk.py --m1-15 with Chrome storefront and Dashboard, two settled orders, three partial refunds and one full refund.
+  PASS python3 -u tests/m1-10-worker.py for restart and one-time settlement, with no early stock release.
+  PASS python3 -u tests/m1-14-refund-worker.py for refunds after restart, signed failure, late correction, mismatch quarantine and Chrome Dashboard polling.
+  PASS project progress page shows the local result separately from owner acceptance and actual Stripe, and evidence links resolve.
+
+Owner acceptance
+  2026-12-03: owner accepted the local T-23 / T-24 recovery card.
+
+Outstanding
+  Actual Stripe Sandbox evidence and final M1 sign-off.

@@ -1,23 +1,25 @@
 import {Injectable} from '@nestjs/common';
 import {Logger,RequestContextService,ScheduledTask,TransactionalConnection,type Order,type RequestContext} from '@vendure/core';
-import {IsNull,LessThanOrEqual} from 'typeorm';
+import {In,IsNull,LessThanOrEqual,Not} from 'typeorm';
 import {lockCartOrder} from '../guest-cart/cart-scope';
 import {InventoryHold} from '../local-inventory/inventory-hold';
 import {InventoryHoldService} from '../local-inventory/inventory-hold-service';
-import {mockAccount,mockEnabled,MockIntentProvider} from './mock-intent';
 import {NativePaymentProjection} from './native-payment';
+import {PaymentGateway} from './payment-gateway';
 import {LocalPaymentAttempt,LocalPaymentOperation,matchesIntent,paymentOperationKey,type AttemptState,type IntentFact} from './payment-records';
+import {activePaymentAccount,paymentWorkerActive,sandboxEnabled} from './payment-runtime';
 import {StripeWebhookReceipt} from './webhook-receipt';
 
-const channel='fixture-a';
+import {localSalesContexts} from '../../fixtures/m1-catalog';
 const batchSize=50;
 const retryMs=4_000;
+const reviewRetryMs=15*60*1000;
 const unmatchedMs=24*60*60*1000;
 const waitingStatuses=new Set(['requires_payment_method','requires_action','requires_confirmation','processing']);
 type Dispatch={attempt:LocalPaymentAttempt;operation:LocalPaymentOperation};
 
 export function paymentWorkerEnabled() {
-    return mockEnabled() && process.env.LOCAL_PAYMENT_WORKER==='1';
+    return paymentWorkerActive();
 }
 
 export const reconcileLocalPayments=new ScheduledTask({
@@ -30,15 +32,22 @@ export const reconcileLocalPayments=new ScheduledTask({
 @Injectable()
 export class LocalPaymentWorker {
     constructor(private readonly connection:TransactionalConnection,private readonly contexts:RequestContextService,
-        private readonly inventory:InventoryHoldService,private readonly provider:MockIntentProvider,
+        private readonly inventory:InventoryHoldService,private readonly provider:PaymentGateway,
         private readonly native:NativePaymentProjection) {}
 
     async run() {
-        if(!paymentWorkerEnabled()) return {checked:0};
-        const ctx=await this.contexts.create({apiType:'shop',channelOrToken:process.env.CHANNEL_A});
-        if(ctx.channel.code!==channel || ctx.currencyCode!=='USD') throw Error('Payment worker channel mismatch');
+        if(!paymentWorkerActive()) return {checked:0};
+        let checked=0;
+        for(const ctx of await localSalesContexts(this.contexts)) checked+=await this.reconcileChannel(ctx);
+        return {checked};
+    }
+
+    private async reconcileChannel(ctx:RequestContext) {
+        const channel=ctx.channel.code;
+        const account=activePaymentAccount();
+        await this.wakeFromPendingReceipts(ctx,account);
         const attempts=this.connection.getRepository(ctx,LocalPaymentAttempt);
-        const due=await attempts.find({where:{channel,environment:'local',account:mockAccount,closedAt:IsNull(),
+        const due=await attempts.find({where:{channel,environment:'local',account,closedAt:IsNull(),
             reconcileAfter:LessThanOrEqual(new Date())},order:{reconcileAfter:'ASC',id:'ASC'},take:batchSize});
         for(const attempt of due) {
             try {
@@ -54,13 +63,31 @@ export class LocalPaymentWorker {
             }
         }
         await this.acknowledgeLateReceipts(ctx);
-        return {checked:due.length};
+        return due.length;
+    }
+
+    private async wakeFromPendingReceipts(ctx:RequestContext,account:string) {
+        const pending=await this.connection.getRepository(ctx,StripeWebhookReceipt).find({
+            where:{environment:'local',account,state:'PENDING',refundId:IsNull(),intentId:Not(IsNull())},
+            take:batchSize,
+        });
+        if(!pending.length) return;
+        const intentIds=[...new Set(pending.map(row=>row.intentId).filter((v):v is string=>Boolean(v)))];
+        if(intentIds.length) {
+            await this.connection.getRepository(ctx,LocalPaymentAttempt).update(
+                {environment:'local',account,channel:ctx.channel.code,closedAt:IsNull(),intentId:In(intentIds),reconcileAfter:Not(IsNull())},
+                {reconcileAfter:new Date()},
+            );
+        }
     }
 
     private async reconcile(ctx:RequestContext,candidate:LocalPaymentAttempt,afterDispatch=false):Promise<Dispatch|undefined> {
-        // Finish the provider read before locking commerce records. A timed-out read throws
-        // and leaves the existing attempt, stock and money operations available for retry.
-        const observation=await this.provider.observe(candidate);
+        // Read outside the order lock. For expired Stripe attempts an unavailable
+        // provider is an inconclusive result, including after an application restart.
+        const observation=await this.provider.observe(candidate).catch(error=>{
+            if(!sandboxEnabled() || candidate.expiresAt.getTime()>Date.now()) throw error;
+            return {fact:undefined,operations:new Map<string,IntentFact|undefined>(),absentAfterExpiry:false};
+        });
         return this.connection.withTransaction(ctx,async tx=>{
             const order=await lockCartOrder(this.connection,tx,candidate.orderId);
             const attempts=this.connection.getRepository(tx,LocalPaymentAttempt);
@@ -73,7 +100,7 @@ export class LocalPaymentWorker {
                 where:{quoteVersion:attempt.quoteVersion,orderId:attempt.orderId},relations:{snapshot:true},
             });
             const {fact}=observation;
-            if(!order || !hold || !this.boundHold(attempt,hold) || fact===null || (fact && !matchesIntent(attempt,fact))) {
+            if(!order || !hold || !this.boundHold(tx,attempt,hold) || fact===null || (fact && !matchesIntent(attempt,fact))) {
                 return this.quarantine(tx,attempt);
             }
             if(fact && !attempt.intentId) {
@@ -88,6 +115,9 @@ export class LocalPaymentWorker {
                         .existsBy({attemptId:attempt.id,completedAt:LessThanOrEqual(now)});
                     if(attempt.intentId || attempt.paymentId!=null || completed) return this.quarantine(tx,attempt);
                     await this.finishCancellation(tx,attempt,hold,order,now);
+                } else if(expired && sandboxEnabled()) {
+                    await this.awaitProviderReview(tx,attempt,now);
+                    await this.receipts(tx,attempt,now,true);
                 }
                 return;
             }
@@ -117,6 +147,11 @@ export class LocalPaymentWorker {
                 return {attempt,operation:await this.claim(tx,attempt,'CAPTURE',now)};
             } else {
                 if(!waitingStatuses.has(status) || capturable!==0 || received!==0) return this.quarantine(tx,attempt);
+                if(status==='processing' && expired && sandboxEnabled()) {
+                    await this.awaitProviderReview(tx,attempt,now);
+                    await this.receipts(tx,attempt,now);
+                    return;
+                }
                 // Processing is indeterminate. Only a known cancellable provider state can release a hold.
                 if((expired || (status==='requires_payment_method' && confirmed)) && status!=='processing') {
                     return {attempt,operation:await this.claim(tx,attempt,'CANCEL',now)};
@@ -129,9 +164,9 @@ export class LocalPaymentWorker {
         });
     }
 
-    private boundHold(attempt:LocalPaymentAttempt,hold:InventoryHold) {
+    private boundHold(ctx:RequestContext,attempt:LocalPaymentAttempt,hold:InventoryHold) {
         const {basis}=hold.snapshot;
-        return attempt.environment==='local' && attempt.account===mockAccount && attempt.channel===channel &&
+        return attempt.environment==='local' && attempt.account===activePaymentAccount() && attempt.channel===ctx.channel.code &&
             attempt.currency==='USD' && String(attempt.sessionId)===String(hold.sessionId) &&
             basis.environment===attempt.environment && basis.channel===attempt.channel && basis.currency===attempt.currency &&
             basis.totalMinor===String(attempt.amountMinor) && basis.lines.length===1;
@@ -228,6 +263,15 @@ export class LocalPaymentWorker {
             {state:'REVIEW_REQUIRED',reconcileAfter:null});
         await this.receipts(ctx,attempt,new Date(),true);
         return undefined;
+    }
+
+    private async awaitProviderReview(ctx:RequestContext,attempt:LocalPaymentAttempt,now:Date) {
+        await this.connection.getRepository(ctx,LocalPaymentAttempt).update({id:attempt.id},{
+            state:'REVIEW_REQUIRED',reconcileAfter:new Date(now.getTime()+reviewRetryMs),
+        });
+        if(attempt.state!=='REVIEW_REQUIRED') {
+            Logger.warn('Payment result unverified; stock retained for attempt '+attempt.id,'LocalPaymentWorker');
+        }
     }
 
     private async receipts(ctx:RequestContext,attempt:LocalPaymentAttempt,cutoff:Date,review=false) {

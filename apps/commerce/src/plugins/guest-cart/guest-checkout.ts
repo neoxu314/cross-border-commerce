@@ -7,6 +7,16 @@ import {guestCartAllowed} from './cart-scope';
 export type ContactFields = {guestcontact?:string; guestcontactdigest?:string};
 const internalDomain = 'orders.example.invalid';
 
+export function readGuestContact(order:Order,channel:string,key:Buffer) {
+    const [version,iv,tag,ciphertext]=((order.customFields as ContactFields).guestcontact??'').split('.');
+    if(version!=='v1' || !iv || !tag || !ciphertext) throw Error('Invalid order contact');
+    const encryptionKey=createHmac('sha256',key).update(JSON.stringify(['contact-encryption','v1'])).digest();
+    const decipher=createDecipheriv('aes-256-gcm',encryptionKey,Buffer.from(iv,'base64url'));
+    decipher.setAAD(Buffer.from(JSON.stringify(['local',channel,String(order.id)])));
+    decipher.setAuthTag(Buffer.from(tag,'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(ciphertext,'base64url')),decipher.final()]).toString('utf8');
+}
+
 export class OrderScopedGuestCheckout implements GuestCheckoutStrategy {
     private connection!:TransactionalConnection;
     private customers!:CustomerService;
@@ -48,12 +58,7 @@ export class OrderScopedGuestCheckout implements GuestCheckoutStrategy {
             source.customer?.user || source.customer?.emailAddress!==this.identifier(this.scope(ctx,source))) {
             throw Error('Guest contact could not be transferred');
         }
-        const [version,iv,tag,ciphertext]=stored.split('.');
-        if(version!=='v1' || !iv || !tag || !ciphertext) throw Error('Guest contact could not be transferred');
-        const decipher=createDecipheriv('aes-256-gcm',this.mac('contact-encryption','v1'),Buffer.from(iv,'base64url'));
-        decipher.setAAD(Buffer.from(this.scope(ctx,source)));
-        decipher.setAuthTag(Buffer.from(tag,'base64url'));
-        const email=Buffer.concat([decipher.update(Buffer.from(ciphertext,'base64url')),decipher.final()]).toString('utf8');
+        const email=readGuestContact(source,ctx.channel.code,this.key);
         const customer=await this.saveContact(ctx,replacement,email);
         if(!(customer instanceof Customer)) throw Error('Guest contact could not be transferred');
         await this.orders.addCustomerToOrder(ctx,replacement.id,customer);

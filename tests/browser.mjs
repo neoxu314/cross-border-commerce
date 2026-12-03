@@ -8,7 +8,7 @@ try {
     const page=await context.newPage();
     const base=s=>'http://'+s+'.localhost:4310';
     mkdirSync('docs/evidence',{recursive:true});
-    for(const [host,brand,price] of [['atelier','Alder Studio','$32.00'],['desk','Form Desk','$41.00']]) {
+    for(const [host,brand,price] of [['atelier','Alder Studio','$32.00'],['desk','Form Desk','$18.00']]) {
         const response=await page.goto(base(host));
         assert.equal(response.status(),200);assert.match(await page.title(),new RegExp(brand));
         assert.ok(await page.getByText(price,{exact:true}).isVisible());assert.ok(await page.getByRole('heading',{level:1}).isVisible());

@@ -1,11 +1,11 @@
 import {DefaultActiveOrderStrategy, ForbiddenError, LanguageCode, Order, OrderService, Session, ShippingEligibilityChecker,
     TransactionalConnection, type Injector, type RequestContext} from '@vendure/core';
-import {m1Catalog} from '../../fixtures/m1-catalog';
+import {localCatalog} from '../../fixtures/m1-catalog';
 
 import {routeCovers} from '../../fixtures/m1-quote';
 
 export function guestCartAllowed(ctx: RequestContext) {
-    return ctx.channel.code===m1Catalog.channel && ctx.currencyCode===m1Catalog.currency &&
+    return ctx.currencyCode===localCatalog(ctx.channel.code)?.currency &&
         !ctx.activeUserId && !!ctx.session;
 }
 
@@ -48,8 +48,10 @@ export class LocalGuestOrders extends DefaultActiveOrderStrategy {
         return undefined;
     }
 
-    override createActiveOrder(ctx:RequestContext) {
+    override async createActiveOrder(ctx:RequestContext) {
         if (!guestCartAllowed(ctx)) throw new ForbiddenError();
+        const orderId=ctx.session?.activeOrderId;
+        if(orderId!=null && !await this.cartOrders.findOne(ctx,orderId,[])) throw new ForbiddenError();
         return super.createActiveOrder(ctx);
     }
 }
@@ -60,7 +62,7 @@ export const deliveryChecker = new ShippingEligibilityChecker({
     args:{},
     check:(ctx,order) => {
         const address=order.shippingAddress;
-        return ctx.channel.code===m1Catalog.channel && routeCovers(address) &&
+        return Boolean(localCatalog(ctx.channel.code)) && routeCovers(address) &&
             !!address.streetLine1?.trim() && !!address.city?.trim() && order.lines.length>0;
     },
 });

@@ -1,0 +1,34 @@
+name: commerce-m1-15
+
+# Apply over compose.yaml for the dedicated USD Sandbox only.
+x-sandbox: &sandbox
+  PAYMENT_MODE: sandbox
+  DB_NAME: commerce_p1_sandbox
+  STRIPE_API_BASE_URL: ''
+  LOCAL_PAYMENT_WORKER: ''
+  LOCAL_REFUND_WORKER: ''
+  LOCAL_WEBHOOK_SECRET: ''
+services:
+  db:
+    environment:
+      POSTGRES_DB: commerce_p1_sandbox
+  migrate:
+    environment: *sandbox
+  commerce:
+    networks: [private, entry]
+    environment: *sandbox
+  worker:
+    networks: [private, entry]
+    environment: *sandbox
+  storefront:
+    ports: !override ["127.0.0.1:${M1_15_SHOP_PORT:-4350}:4310"]
+    environment:
+      PAYMENT_MODE: sandbox
+      STOREFRONT_PUBLIC_PORT: ${M1_15_SHOP_PORT:-4350}
+  dashboard:
+    ports: !override ["127.0.0.1:${M1_15_ADMIN_PORT:-4351}:4311"]
+    environment:
+      PAYMENT_MODE: sandbox
+      DASHBOARD_PUBLIC_PORT: ${M1_15_ADMIN_PORT:-4351}
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get({host:'127.0.0.1',port:4311,path:'/dashboard/',headers:{host:'127.0.0.1:'+process.env.DASHBOARD_PUBLIC_PORT}},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
