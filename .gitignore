@@ -5,5 +5,7 @@ dist/
 .local/
 .env*
 !.env.example
+docker-compose.staging.yml
+scripts/staging/
 *.tsbuildinfo
 .DS_Store

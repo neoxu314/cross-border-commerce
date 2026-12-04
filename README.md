@@ -66,6 +66,13 @@ npm run codegen:check
 
 已启动日常店面和 Dashboard 时，可运行 `npm run test:access` 核对渠道权限及付款开关，再运行 `npm run scan` 检查构件和日志。完整冷启动及迁移演练使用 `npm run test:foundation`。
 
+## Staging 预演与公开仓库安全
+
+本仓库已配置脱敏的 GitHub Actions 镜像构建流水线（[`.github/workflows/build-staging-images.yml`](.github/workflows/build-staging-images.yml)）：仅在受控分支推送或手动触发时于云端构建 `linux/amd64` 镜像并推送至 `ghcr.io`，**不会自动唤醒或修改任何云服务器**，外部 Pull Request 亦无法触发或访问任何凭据。
+
+- 本地 Staging 按需开机预览脚本（`scripts/staging/deploy.sh`、`stop.sh`、`status.sh`）、编排文件（`docker-compose.staging.yml`）、环境配置（`.env*`）及完整运维台账（`scripts/staging/README.md`）均已纳入 `.gitignore` 仅保存在本地，严禁提交到公开仓库。
+- 公开仓库安全红线、GitHub Actions 权限加固规范及云端防超支操作准则见 [AGENTS.md](AGENTS.md#公开仓库安全与-staging-运维基线)。
+
 ## 项目结构和交接
 
 | 路径 | 内容 |

@@ -118,6 +118,25 @@
 | 全球定价、税关和物流 | R-14、R-15、R-16 | AT-17、AT-18、AT-19、AT-22、AT-23：金额、降级、防重、市场隔离、物流事件与接口同源。 |
 | 利润、对账与市场开放 | R-17、R-18 | AT-20、AT-21、AT-24：预计与实际、无资金门禁演练、逐市场授权及实际对账。 |
 
+## 公开仓库安全与 Staging 运维基线
+
+本仓库在 GitHub 上为 **Public（公开）** 仓库，任何 Agent 与协作者必须严格遵守以下防泄露与云资源防超支红线：
+
+1. **公开仓库防泄露与敏感文件红线**
+   - **严禁提交任何凭据与运维私密配置**：禁止将任何 `.env*`（`.env.example` 除外）、数据库/后台密码、Stripe 密钥、Webhook Secret、GitHub Token、私钥，以及本机 Staging 运维目录和编排文件（`scripts/staging/`、`docker-compose.staging.yml`）提交或推送到仓库；严禁在任何会被提交的文件中写入真实 GCP 项目 ID、结算账号 ID、公网 IP 或个人邮箱。
+   - **严禁放入非代码商业与个人隐私文件**：`docs/` 与根目录仅允许存放开发技术文档、操作卡与脱敏后的合成测试记录；禁止将真实选品利润表、供应商线索/报价、香港公司真实商业登记资料或个人家庭隐私文件放入本仓库。
+   - **提交前必须复核**：每次 `git add` / `commit` / `push` 前，必须检查 `git status --short`、`git diff --cached --stat` 与 `git diff --cached`；并定期复核全量 Git 提交历史确认零密钥残留。
+
+2. **GitHub Actions 流水线与仓库权限加固红线**
+   - 公开仓库的镜像构建工作流（[`.github/workflows/build-staging-images.yml`](.github/workflows/build-staging-images.yml)）仅允许在受控分支 `push` 或人工 `workflow_dispatch` 时运行；**严禁添加 `pull_request` / `pull_request_target` 触发器**，确保外部陌生人提交的 Pull Request 绝不能向 `ghcr.io` 推送镜像或读取任何 Secrets。
+   - 工作流顶层必须显式声明 `permissions: {}`（默认全拒绝），仅在必需 Job 上按最小权限授予 `contents: read` 与 `packages: write`，加上本仓库 `if` 白名单与 `timeout-minutes` 超时保护，并在 `actions/checkout` 中显式设置 `persist-credentials: false`。
+   - GitHub 仓库网页 `Settings -> Actions -> General` 必须保持 `Workflow permissions` 为 **Read repository contents and packages permissions（只读）**、取消勾选允许 Actions 创建/批准 PR，并将外部 Fork PR 审核设为 **`Require approval for all external contributors`**。
+
+3. **Staging 半自动部署与防超支运维接手规则**
+   - 凡涉及云端 Staging 服务器开机、部署、状态查询、关机或流程升级前，**必须先读取本机已忽略的运维手册 `scripts/staging/README.md`**，严格沿用既定项目、有赠金的结算账号及现有的本地一键脚本架构（`scripts/staging/deploy.sh`、`stop.sh`、`status.sh`）。未经负责人明确批准，禁止擅自改造为远程 WIF 自动唤醒或开通新云资源。
+   - 严禁开通 `Artifact Registry`、`Container Registry`、静态外部 IP、`Cloud SQL`、负载均衡、`Cloud NAT`、付费快照或额外云端付费监控；严禁在 4G 云服务器上运行 `next build`；严禁对公网 `0.0.0.0/0` 开放 22 端口（SSH 仅限 Google IAP）。
+   - 开机前必须校验 4 小时自动关机（`STOP`）保护；测试结束后必须执行 `stop.sh` 收回临时 80 端口、停止实例并核验 `TERMINATED` 状态与零遗留付费资源。
+
 ## 禁止事项
 
 - P0 禁止建站、开云、连接真实平台、提交或推送仓库。
@@ -130,3 +149,4 @@
 
 - 1.6（2026-12-02）加入每卡 MVP 自检、原生优先、复杂度与存量保护要求，接续顺序按新版路线图。既有授权矩阵及启用功能的安全和测试要求继续适用。
 - 2026-12-02（v1.6 配套）增加完整 HTML 进度页及逐卡同步规则。
+- 2026-12-04 补充公开仓库防泄露基线、GitHub Actions 最小权限规范与 Staging 半自动运维接手规则（细则见本地未入库文件 `scripts/staging/README.md`）。
